@@ -17,6 +17,12 @@
     gap: var(--spacing-md);
 }
 
+.client-list-widget__empty {
+    padding: var(--spacing-xl) 0;
+    text-align: center;
+    color: var(--color-text-tertiary);
+}
+
 .client-list-widget__item {
     display: flex;
     align-items: center;
