@@ -1080,7 +1080,7 @@ namespace CoachingApp.Infrastructure.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("ProgramId")
+                    b.Property<int?>("ProgramId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("ReportDate")
@@ -1811,9 +1811,7 @@ namespace CoachingApp.Infrastructure.Migrations
 
                     b.HasOne("CoachingApp.Core.Entities.Program", "Program")
                         .WithMany("ProgressReports")
-                        .HasForeignKey("ProgramId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("ProgramId");
 
                     b.Navigation("CoachClient");
 

@@ -22,18 +22,16 @@ public class WeeklyProgressService
         int adherentId,
         SubmitWeeklyProgressRequest request)
     {
-        // Récupérer le programId actif pour ce CoachClient
+        // Récupérer le programId actif pour ce CoachClient (null s'il n'y en a pas)
         var activeProgram = await _context.Programs
             .Where(p => p.CoachClientId == request.CoachClientId
                      && p.Status == ProgramStatus.Active)
             .OrderByDescending(p => p.StartDate)
             .FirstOrDefaultAsync();
 
-        int programId = activeProgram?.ProgramId ?? 0;
-
         var report = new ProgressReport
         {
-            ProgramId = programId,
+            ProgramId = activeProgram?.ProgramId,
             AdherentId = adherentId,
             CoachClientId = request.CoachClientId,
             WeekNumber = request.WeekNumber,
