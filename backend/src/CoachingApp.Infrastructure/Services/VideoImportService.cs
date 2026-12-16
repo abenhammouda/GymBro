@@ -1,5 +1,6 @@
 using CoachingApp.Core.DTOs;
 using CoachingApp.Core.Entities;
+using CoachingApp.Core.Enums;
 using CoachingApp.Core.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -17,6 +18,7 @@ public class VideoImportService
     private readonly GeminiVisionService _geminiService;
     private readonly YouTubeMetadataService _youtubeService;
     private readonly GoogleDriveService _driveService;
+    private readonly AiQuotaService _quota;
     private readonly ILogger<VideoImportService> _logger;
 
     public VideoImportService(
@@ -25,8 +27,10 @@ public class VideoImportService
         GeminiVisionService geminiService,
         YouTubeMetadataService youtubeService,
         GoogleDriveService driveService,
+        AiQuotaService quota,
         ILogger<VideoImportService> logger)
     {
+        _quota = quota;
         _repository = repository;
         _exerciseService = exerciseService;
         _geminiService = geminiService;
@@ -72,11 +76,8 @@ public class VideoImportService
             _logger.LogInformation("Title '{Title}' unclear, extracting frames for Gemini", title);
             var frames = await _youtubeService.ExtractFramesFromFileAsync(tempFilePath, 3);
 
-            GeminiVisionService.DetectionResult? aiResult = null;
-            if (frames.Count > 0)
-                aiResult = await _geminiService.AnalyzeExerciseFramesAsync(frames, title);
-            else
-                aiResult = await _geminiService.AnalyzeExerciseFramesAsync(new List<string>(), title);
+            // Quota consumed right before the paid call (never on the dictionary path)
+            var (aiResult, quotaExhausted) = await DetectWithQuotaAsync(coachId, frames, title);
 
             if (aiResult != null)
             {
@@ -88,7 +89,7 @@ public class VideoImportService
             {
                 detectedName = title;
                 detectedCategory = "Other";
-                detectionMethod = "fallback";
+                detectionMethod = quotaExhausted ? "quota" : "fallback";
             }
         }
 
@@ -259,7 +260,7 @@ public class VideoImportService
                 }
             }
 
-            var aiResult = await _geminiService.AnalyzeExerciseFramesAsync(frames, title);
+            var (aiResult, quotaExhausted) = await DetectWithQuotaAsync(coachId, frames, title);
 
             if (aiResult != null)
             {
@@ -271,8 +272,8 @@ public class VideoImportService
             {
                 detectedName = title;
                 detectedCategory = "Other";
-                detectionMethod = "fallback";
-                _logger.LogInformation("Gemini returned null, fallback to title '{Title}'", title);
+                detectionMethod = quotaExhausted ? "quota" : "fallback";
+                _logger.LogInformation("Gemini not used or returned null ({Method}), fallback to title '{Title}'", detectionMethod, title);
             }
         }
 
@@ -313,6 +314,32 @@ public class VideoImportService
                 coachId, detectedName, ex.GetType().Name, ex.InnerException?.Message ?? "none");
             return VideoImportResult.Failure(videoUrl, "Erreur lors de la création dans la base de données");
         }
+    }
+
+    /// <summary>
+    /// The only place where Gemini Vision is called: consumes one quota unit just before the call.
+    /// Quota exhausted → no call, frames are cleaned up, QuotaExhausted = true.
+    /// </summary>
+    private async Task<(GeminiVisionService.DetectionResult? Result, bool QuotaExhausted)> DetectWithQuotaAsync(
+        int coachId, List<string> frames, string title)
+    {
+        // Nothing would be sent to Gemini (same guard as GeminiVisionService): don't consume.
+        if (frames.Count == 0 && string.IsNullOrWhiteSpace(title))
+            return (null, false);
+
+        var usage = await _quota.ConsumeAsync(coachId, AiFeature.ExerciseDetection, _geminiService.Model);
+        if (usage == null)
+        {
+            _logger.LogInformation("AI quota exhausted for coach {CoachId}, skipping Gemini for '{Title}'", coachId, title);
+            foreach (var f in frames)
+                try { File.Delete(f); } catch { }
+            return (null, true);
+        }
+
+        var result = await _geminiService.AnalyzeExerciseFramesAsync(frames, title);
+        if (result == null)
+            await _quota.MarkFailedAsync(usage);
+        return (result, false);
     }
 
     private static string? GetCategory2(string category) => category switch

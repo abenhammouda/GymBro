@@ -123,6 +123,7 @@ namespace CoachingApp.API.Controllers
         /// <summary>
         /// Import a single video (YouTube URL or uploaded file) with AI detection.
         /// </summary>
+        [Authorize(Roles = "Coach")]
         [HttpPost("import-video")]
         [RequestSizeLimit(600_000_000)] // 600MB max
         public async Task<ActionResult<VideoImportResult>> ImportVideo(
@@ -181,6 +182,7 @@ namespace CoachingApp.API.Controllers
         /// List all videos from a YouTube channel/playlist (no download, fast).
         /// Used by the frontend to preview videos before importing.
         /// </summary>
+        [Authorize(Roles = "Coach")]
         [HttpPost("list-channel")]
         public async Task<ActionResult<List<ChannelVideoInfo>>> ListChannelVideos([FromBody] VideoImportRequest request)
         {

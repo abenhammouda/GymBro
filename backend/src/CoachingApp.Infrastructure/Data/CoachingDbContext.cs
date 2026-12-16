@@ -18,6 +18,9 @@ public class CoachingDbContext : DbContext
     public DbSet<SubscriptionTier> SubscriptionTiers { get; set; }
     public DbSet<Payment> Payments { get; set; }
 
+    // AI quota
+    public DbSet<AiUsageLog> AiUsageLogs { get; set; }
+
     // Programs
     public DbSet<Program> Programs { get; set; }
     public DbSet<ProgramDay> ProgramDays { get; set; }
@@ -391,12 +394,25 @@ public class CoachingDbContext : DbContext
             .Property(ssi => ssi.Quantity)
             .HasPrecision(10, 3);
 
+        modelBuilder.Entity<AiUsageLog>(entity =>
+        {
+            entity.HasKey(l => l.AiUsageLogId);
+            entity.Property(l => l.Feature).HasConversion<int>();
+            entity.Property(l => l.Model).IsRequired().HasMaxLength(100);
+            entity.HasOne(l => l.Coach)
+                .WithMany()
+                .HasForeignKey(l => l.CoachId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(l => new { l.CoachId, l.CreatedAt });
+        });
+
         // Seed initial data
         modelBuilder.Entity<SubscriptionTier>().HasData(
             new SubscriptionTier
             {
                 SubscriptionTierId = 1,
                 Name = CoachingApp.Core.Enums.SubscriptionTierName.Starter,
+                MonthlyAiAnalyses = 30,
                 MaxClients = 5,
                 MonthlyPrice = 29.99m,
                 Features = "{\"messaging\": true, \"templates\": true, \"analytics\": false}",
@@ -406,6 +422,7 @@ public class CoachingDbContext : DbContext
             {
                 SubscriptionTierId = 2,
                 Name = CoachingApp.Core.Enums.SubscriptionTierName.Pro,
+                MonthlyAiAnalyses = 150,
                 MaxClients = 20,
                 MonthlyPrice = 79.99m,
                 Features = "{\"messaging\": true, \"templates\": true, \"analytics\": true}",
@@ -415,6 +432,7 @@ public class CoachingDbContext : DbContext
             {
                 SubscriptionTierId = 3,
                 Name = CoachingApp.Core.Enums.SubscriptionTierName.Premium,
+                MonthlyAiAnalyses = 500,
                 MaxClients = null,
                 MonthlyPrice = 149.99m,
                 Features = "{\"messaging\": true, \"templates\": true, \"analytics\": true, \"priority_support\": true}",

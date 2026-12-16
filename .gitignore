@@ -55,5 +55,6 @@ logs/
 # IDE caches
 *.lscache
 
-# Claude Code local config
-.claude/
+# Claude Code local config (les agents du projet, eux, sont versionnés)
+.claude/*
+!.claude/agents/

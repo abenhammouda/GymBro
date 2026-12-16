@@ -1,4 +1,4 @@
-export type MacroSourceKind = 'AI' | 'Manual';
+export type MacroSourceKind = 'AI' | 'Manual' | 'OpenFoodFacts';
 
 export interface MealIngredient {
     mealIngredientId?: number;

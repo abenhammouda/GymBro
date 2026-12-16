@@ -99,3 +99,9 @@ public enum NutritionGoal
     Maintenance,
     Surplus
 }
+
+public enum AiFeature
+{
+    ExerciseDetection,
+    FoodMacros
+}

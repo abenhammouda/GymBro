@@ -487,7 +487,7 @@ export interface CreateMealTabRequest {
 // Meal Types
 // ==========================================
 
-export type MacroSourceKind = 'AI' | 'Manual';
+export type MacroSourceKind = 'AI' | 'Manual' | 'OpenFoodFacts';
 
 export interface MealIngredient {
     mealIngredientId?: number;
@@ -514,6 +514,7 @@ export interface Meal {
     totalCarbs?: number | null;
     totalFats?: number | null;
     hasFailedIngredients?: boolean;
+    aiQuotaExhausted?: boolean;
     createdAt: string;
     updatedAt: string;
 }

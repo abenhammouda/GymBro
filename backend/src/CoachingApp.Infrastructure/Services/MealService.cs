@@ -37,8 +37,9 @@ public class MealService
         return meals.Select(MapToResponse).ToList();
     }
 
-    public async Task<MealResponse> CreateMealAsync(CreateMealRequest request, IFormFile? imageFile)
+    public async Task<MealResponse> CreateMealAsync(CreateMealRequest request, IFormFile? imageFile, int coachId)
     {
+        bool quotaExhausted = false;
         var meal = new Meal
         {
             MealTabId = request.MealTabId,
@@ -76,13 +77,13 @@ public class MealService
 
         if (request.CalculateMacrosWithAI)
         {
-            await ComputeMacrosForIngredientsAsync(meal.Ingredients);
+            quotaExhausted = await ComputeMacrosForIngredientsAsync(meal.Ingredients, coachId);
         }
 
         _context.Meals.Add(meal);
         await _context.SaveChangesAsync();
 
-        return MapToResponse(meal);
+        return MapToResponse(meal) with { AiQuotaExhausted = quotaExhausted };
     }
 
     public async Task<MealResponse?> UpdateMealAsync(int mealId, UpdateMealRequest request, IFormFile? imageFile)
@@ -174,19 +175,20 @@ public class MealService
     /// Computes macros (via AI + nutrition DB) for every ingredient that doesn't already
     /// have macros set by the user (Manual source is preserved).
     /// </summary>
-    public async Task<MealResponse?> CalculateMacrosAsync(int mealId, CancellationToken ct = default)
+    public async Task<MealResponse?> CalculateMacrosAsync(int mealId, int coachId, CancellationToken ct = default)
     {
+        // The quota consumed is the caller's: the meal must belong to them (null → 404).
         var meal = await _context.Meals
             .Include(m => m.Ingredients)
-            .FirstOrDefaultAsync(m => m.MealId == mealId, ct);
+            .FirstOrDefaultAsync(m => m.MealId == mealId && m.MealTab.CoachId == coachId, ct);
 
         if (meal == null) return null;
 
-        await ComputeMacrosForIngredientsAsync(meal.Ingredients, ct);
+        var quotaExhausted = await ComputeMacrosForIngredientsAsync(meal.Ingredients, coachId, ct);
         meal.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(ct);
 
-        return MapToResponse(meal);
+        return MapToResponse(meal) with { AiQuotaExhausted = quotaExhausted };
     }
 
     /// <summary>
@@ -215,16 +217,28 @@ public class MealService
         return MapToResponse(meal);
     }
 
-    private async Task ComputeMacrosForIngredientsAsync(
+    /// <returns>true if at least one ingredient was skipped because the coach's AI quota is exhausted.</returns>
+    private async Task<bool> ComputeMacrosForIngredientsAsync(
         IEnumerable<MealIngredient> ingredients,
+        int coachId,
         CancellationToken ct = default)
     {
-        foreach (var ing in ingredients)
-        {
-            // Don't overwrite manual entries
-            if (ing.MacroSource == MacroSource.Manual && ing.Calories != null) continue;
+        // Don't overwrite manual entries
+        var toCompute = ingredients
+            .Where(ing => !(ing.MacroSource == MacroSource.Manual && ing.Calories != null))
+            .ToList();
+        if (toCompute.Count == 0) return false;
 
-            var result = await _nutrition.CalculateAsync(ing.Name, ing.QuantityGrams, ct);
+        // One resolution per distinct normalized name (see NutritionCalculatorService.CalculateManyAsync)
+        var results = await _nutrition.CalculateManyAsync(
+            toCompute.Select(i => (i.Name, i.QuantityGrams)).ToList(), coachId, ct);
+
+        bool quotaExhausted = false;
+        for (int i = 0; i < toCompute.Count; i++)
+        {
+            var ing = toCompute[i];
+            var result = results[i];
+            if (result.QuotaExhausted) quotaExhausted = true;
             if (result.Failed)
             {
                 ing.MacroCalculationFailed = true;
@@ -243,9 +257,10 @@ public class MealService
                 ing.Carbs = result.Carbs;
                 ing.Fats = result.Fats;
                 ing.NutritionFoodId = result.NutritionFoodId;
-                ing.MacroSource = MacroSource.AI;
+                ing.MacroSource = result.Source == OpenFoodFactsService.SourceName ? MacroSource.OpenFoodFacts : MacroSource.AI;
             }
         }
+        return quotaExhausted;
     }
 
     private static string IngredientKey(string name, decimal qty) =>

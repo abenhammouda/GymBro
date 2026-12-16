@@ -476,6 +476,11 @@ const CalendarPage = () => {
                                                 {firstThree}{extra}
                                             </div>
                                         )}
+                                        {ings.some(i => i.macroSource === 'OpenFoodFacts') && (
+                                            <div style={{ color: '#9ca3af', fontSize: '0.68rem', marginTop: 2 }}>
+                                                Données : Open Food Facts
+                                            </div>
+                                        )}
                                     </>
                                 );
                             })() : null}

@@ -398,6 +398,9 @@ const ImportModal = ({
                                                         {Math.round(m.totalCalories)} kcal • P:{Math.round(m.totalProteins ?? 0)}g • C:{Math.round(m.totalCarbs ?? 0)}g • F:{Math.round(m.totalFats ?? 0)}g
                                                     </div>
                                                 )}
+                                                {m.ingredients?.some(i => i.macroSource === 'OpenFoodFacts') && (
+                                                    <div style={{ fontSize: '0.68rem', color: '#9ca3af' }}>Données : Open Food Facts</div>
+                                                )}
                                             </div>
                                             <button className="btn-secondary" style={{ padding: '0.25rem 0.75rem', fontSize: '0.8rem' }}>Sélectionner</button>
                                         </div>
@@ -418,6 +421,9 @@ const ImportModal = ({
                                         <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>
                                             {Math.round(selectedMeal.totalCalories)} kcal
                                         </div>
+                                    )}
+                                    {selectedMeal.ingredients?.some(i => i.macroSource === 'OpenFoodFacts') && (
+                                        <div style={{ fontSize: '0.68rem', color: '#9ca3af' }}>Données : Open Food Facts</div>
                                     )}
                                 </div>
                             </div>

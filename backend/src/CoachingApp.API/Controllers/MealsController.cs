@@ -2,6 +2,7 @@ using CoachingApp.Core.DTOs;
 using CoachingApp.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using System.Text.Json;
 
 namespace CoachingApp.API.Controllers;
@@ -16,6 +17,14 @@ public class MealsController : ControllerBase
     public MealsController(MealService mealService)
     {
         _mealService = mealService;
+    }
+
+    private int GetCoachId()
+    {
+        var claim = User.FindFirst("CoachId")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!int.TryParse(claim, out var coachId))
+            throw new UnauthorizedAccessException("Coach ID not found in token");
+        return coachId;
     }
 
     [HttpGet]
@@ -40,7 +49,7 @@ public class MealsController : ControllerBase
             if (request == null)
                 return BadRequest("Invalid meal data");
 
-            var meal = await _mealService.CreateMealAsync(request, imageFile);
+            var meal = await _mealService.CreateMealAsync(request, imageFile, GetCoachId());
             return CreatedAtAction(nameof(GetMeals), new { tabId = meal.MealTabId }, meal);
         }
         catch (Exception ex)
@@ -94,7 +103,7 @@ public class MealsController : ControllerBase
     {
         try
         {
-            var meal = await _mealService.CalculateMacrosAsync(id);
+            var meal = await _mealService.CalculateMacrosAsync(id, GetCoachId());
             if (meal == null) return NotFound();
             return Ok(meal);
         }

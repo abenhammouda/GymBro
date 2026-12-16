@@ -29,6 +29,9 @@ public class GeminiFoodNormalizerService
         _model = config["GeminiApi:FoodModel"] ?? "gemini-2.5-flash";
     }
 
+    /// <summary>Modèle Gemini utilisé (journalisé dans AiUsageLog).</summary>
+    public string Model => _model;
+
     public record FoodNormalizationResult(
         string CanonicalEn, string CanonicalFr, double Confidence,
         decimal? KcalPer100g, decimal? ProteinPer100g, decimal? CarbsPer100g, decimal? FatPer100g);
@@ -57,7 +60,7 @@ public class GeminiFoodNormalizerService
         {
             var json = JsonSerializer.Serialize(requestBody);
             var url = $"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent?key={_apiKey}";
-            int[] retryDelaysMs = [5_000, 15_000, 30_000];
+            int[] retryDelaysMs = [2_000];
 
             for (int attempt = 0; attempt <= retryDelaysMs.Length; attempt++)
             {

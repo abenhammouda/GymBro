@@ -25,6 +25,9 @@ public class GeminiVisionService
         _model = config["GeminiApi:Model"] ?? "gemini-2.5-flash";
     }
 
+    /// <summary>Modèle Gemini utilisé (journalisé dans AiUsageLog).</summary>
+    public string Model => _model;
+
     public record DetectionResult(string ExerciseName, string Category, float Confidence);
 
     /// <summary>

@@ -27,7 +27,8 @@ public record MealResponse(
     decimal? TotalFats,
     bool HasFailedIngredients,
     DateTime CreatedAt,
-    DateTime UpdatedAt
+    DateTime UpdatedAt,
+    bool AiQuotaExhausted = false
 );
 
 public record CreateMealRequest(

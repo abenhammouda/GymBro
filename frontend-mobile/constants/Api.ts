@@ -1,16 +1,4 @@
-import { Platform } from 'react-native';
-
-// Physical device → use your LAN IP
-// Android emulator → 10.0.2.2
-// iOS simulator → localhost
-const LAN_IP = '192.168.1.177';
-
-export const API_BASE_URL =
-  Platform.OS === 'android' && !__DEV__
-    ? `http://${LAN_IP}:5085`
-    : Platform.OS === 'android'
-    ? `http://10.0.2.2:5085`
-    : `http://${LAN_IP}:5085`;
+export const API_BASE_URL = 'http://coachflow.runasp.net';
 
 export const SIGNALR_HUB_URL = `${API_BASE_URL}/hubs/message`;
 

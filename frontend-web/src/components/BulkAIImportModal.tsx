@@ -1,7 +1,10 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { X, Upload, Youtube, FileVideo, Trash2, GripVertical, Sparkles, CheckCircle2, XCircle, Loader2, HardDrive } from 'lucide-react';
 import { importYoutubeVideo, importVideoFile, importDriveVideo, listChannelVideos, detectUrlType } from '../services/videoImport.service';
+import { aiUsageService, type AiUsage } from '../services/aiUsage.service';
 import './BulkAIImportModal.css';
+
+const MAX_ITEMS = 50;
 
 interface ImportItem {
     id: string;
@@ -15,6 +18,7 @@ interface ImportItem {
     status: 'pending' | 'analyzing' | 'done' | 'error';
     detectedName?: string;
     detectedCategory?: string;
+    quotaReached?: boolean;
     errorMsg?: string;
 }
 
@@ -71,9 +75,42 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
     const [youtubeError, setYoutubeError] = useState('');
     const [driveInput, setDriveInput] = useState('');
     const [driveError, setDriveError] = useState('');
+    const [fileError, setFileError] = useState('');
+    const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    // Always-fresh copy of the list, so async additions (playlists) and several additions in one
+    // handler all see the real size when applying the cap.
+    const itemsRef = useRef<ImportItem[]>([]);
+    itemsRef.current = items;
+
+    // Single entry point for adding to the list: enforces the MAX_ITEMS cap everywhere.
+    // Optionally removes one item first (playlist placeholder). Returns the number refused.
+    const addItemsCapped = (newItems: ImportItem[], removeId?: string): number => {
+        const base = removeId ? itemsRef.current.filter(i => i.id !== removeId) : itemsRef.current;
+        const accepted = newItems.slice(0, Math.max(0, MAX_ITEMS - base.length));
+        const next = [...base, ...accepted];
+        itemsRef.current = next;
+        setItems(next);
+        return newItems.length - accepted.length;
+    };
+
+    const capMessage = (refused: number): string =>
+        `Maximum ${MAX_ITEMS} vidéos par import : ${refused} élément(s) refusé(s).`;
+
+    const refreshAiUsage = useCallback(async () => {
+        try {
+            setAiUsage(await aiUsageService.getMyUsage());
+        } catch {
+            // Compteur indicatif : une erreur ne doit pas bloquer l'import
+        }
+    }, []);
+
+    useEffect(() => {
+        if (isOpen) refreshAiUsage();
+    }, [isOpen, refreshAiUsage]);
 
     const resetModal = () => {
+        setFileError('');
         setStep(1);
         setMethod('upload');
         setItems([]);
@@ -102,7 +139,10 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
                 file: f,
                 status: 'pending',
             }));
-        setItems(prev => [...prev, ...newItems]);
+
+        // Real cap on the list (the hint says "Maximum 50 vidéos")
+        const refused = addItemsCapped(newItems);
+        setFileError(refused > 0 ? capMessage(refused) : '');
     }, []);
 
     const handleDrop = (e: React.DragEvent) => {
@@ -119,6 +159,7 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
         const lines = youtubeInput.split('\n').map(l => l.trim()).filter(Boolean);
         const toAdd: ImportItem[] = [];
         const invalid: string[] = [];
+        let capRefused = 0;
 
         for (const url of lines) {
             if (!isValidYoutubeUrl(url)) {
@@ -137,22 +178,22 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
                     url,
                     status: 'pending',
                 };
-                setItems(prev => [...prev, placeholder]);
+                if (addItemsCapped([placeholder]) > 0) {
+                    capRefused += 1;
+                    continue;
+                }
                 setYoutubeInput('');
 
                 try {
                     const channelVideos = await listChannelVideos(url);
-                    setItems(prev => [
-                        ...prev.filter(i => i.id !== placeholder.id),
-                        ...channelVideos.map(v => ({
-                            id: `yt-${Date.now()}-${Math.random()}`,
-                            type: 'youtube' as const,
-                            name: v.title,
-                            url: v.url,
-                            thumbnail: v.thumbnailUrl,
-                            status: 'pending' as const,
-                        }))
-                    ]);
+                    capRefused += addItemsCapped(channelVideos.map(v => ({
+                        id: `yt-${Date.now()}-${Math.random()}`,
+                        type: 'youtube' as const,
+                        name: v.title,
+                        url: v.url,
+                        thumbnail: v.thumbnailUrl,
+                        status: 'pending' as const,
+                    })), placeholder.id);
                 } catch {
                     setItems(prev => prev.filter(i => i.id !== placeholder.id));
                     setYoutubeError('Impossible de charger la playlist. Vérifiez l\'URL.');
@@ -171,15 +212,14 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
             }
         }
 
-        if (invalid.length > 0) {
-            setYoutubeError(`URL(s) invalide(s) : ${invalid.join(', ')}`);
-        } else {
-            setYoutubeError('');
-        }
         if (toAdd.length > 0) {
-            setItems(prev => [...prev, ...toAdd]);
+            capRefused += addItemsCapped(toAdd);
             setYoutubeInput('');
         }
+        const errors: string[] = [];
+        if (invalid.length > 0) errors.push(`URL(s) invalide(s) : ${invalid.join(', ')}`);
+        if (capRefused > 0) errors.push(capMessage(capRefused));
+        setYoutubeError(errors.join(' — '));
     };
 
     // --- Google Drive ---
@@ -214,15 +254,12 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
             });
         }
 
-        if (invalid.length > 0) {
-            setDriveError(`Lien(s) invalide(s) : ${invalid.join(', ')}`);
-        } else {
-            setDriveError('');
-        }
-        if (toAdd.length > 0) {
-            setItems(prev => [...prev, ...toAdd]);
-            setDriveInput('');
-        }
+        const capRefused = toAdd.length > 0 ? addItemsCapped(toAdd) : 0;
+        if (toAdd.length > 0) setDriveInput('');
+        const errors: string[] = [];
+        if (invalid.length > 0) errors.push(`Lien(s) invalide(s) : ${invalid.join(', ')}`);
+        if (capRefused > 0) errors.push(capMessage(capRefused));
+        setDriveError(errors.join(' — '));
     };
 
     const removeItem = (id: string) => setItems(prev => prev.filter(i => i.id !== id));
@@ -257,6 +294,7 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
                         status: 'done',
                         detectedName: result.name,
                         detectedCategory: result.category,
+                        quotaReached: result.detectionMethod === 'quota',
                     };
                 } else {
                     updated[i] = {
@@ -274,6 +312,7 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
             }
 
             setItems([...updated]);
+            refreshAiUsage();
         }
 
         setStep(3);
@@ -321,6 +360,11 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
 
                 {/* Body */}
                 <div className="bai-body">
+                    {aiUsage && (
+                        <p className="bai-verify-intro" style={{ marginTop: 0 }}>
+                            Analyses IA restantes ce mois : <strong>{aiUsage.remaining} / {aiUsage.limit}</strong>
+                        </p>
+                    )}
 
                     {/* ===== STEP 1: Import ===== */}
                     {step === 1 && (
@@ -375,6 +419,7 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
                                             Parcourir les fichiers
                                         </button>
                                         <p className="bai-dropzone-hint">Format: MP4, MOV, AVI • Max 500MB par fichier • Maximum 50 vidéos</p>
+                                        {fileError && <p className="bai-yt-error">{fileError}</p>}
                                         <input
                                             ref={fileInputRef}
                                             type="file"
@@ -510,7 +555,9 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
                                             {item.status === 'analyzing' && <span className="bai-status-text analyzing">🔄 Analyse en cours…</span>}
                                             {item.status === 'done' && (
                                                 <span className="bai-status-text done">
-                                                    ✅ {item.detectedName} · <strong>{item.detectedCategory}</strong>
+                                                    {item.quotaReached
+                                                        ? <>⚠️ Quota IA atteint : à nommer à la main</>
+                                                        : <>✅ {item.detectedName} · <strong>{item.detectedCategory}</strong></>}
                                                 </span>
                                             )}
                                             {item.status === 'pending' && <span className="bai-status-text pending">⏳ En attente</span>}
@@ -549,6 +596,11 @@ const BulkAIImportModal: React.FC<BulkAIImportModalProps> = ({ isOpen, onClose, 
                                             )}
                                         </div>
                                         <div className="bai-verify-fields">
+                                            {item.quotaReached && (
+                                                <p className="bai-yt-error">
+                                                    Quota IA mensuel atteint : l'exercice n'a pas été analysé, donnez-lui un nom et une catégorie.
+                                                </p>
+                                            )}
                                             <input
                                                 className="bai-verify-input"
                                                 value={item.detectedName || ''}

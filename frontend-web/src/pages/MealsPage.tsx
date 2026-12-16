@@ -7,11 +7,15 @@ import MainLayout from '../components/layout/MainLayout';
 import Pagination from '../components/common/Pagination';
 import { mealTabService } from '../services/mealTab.service';
 import { mealService } from '../services/meal.service';
+import { aiUsageService, type AiUsage } from '../services/aiUsage.service';
 import type { MealTab, Meal, CreateMealRequest, UpdateMealRequest, MealIngredient } from '../types';
 import toast, { Toaster } from 'react-hot-toast';
 import './MealsPage.css';
 
-type PendingCreate = { request: CreateMealRequest; imageFile?: File; targetTabName?: string };
+const QUOTA_EXHAUSTED_MSG =
+    "Quota IA mensuel épuisé : le repas est enregistré, mais certains aliments n'ont pas été analysés. Saisissez leurs macros à la main.";
+
+type PendingCreate ={ request: CreateMealRequest; imageFile?: File; targetTabName?: string };
 type AiConfirmContext =
     | { kind: 'create'; pending: PendingCreate }
     | { kind: 'existing'; mealId: number; mealName: string };
@@ -64,6 +68,15 @@ const MealsPage = () => {
     const [aiConfirm, setAiConfirm] = useState<AiConfirmContext | null>(null);
     const [aiProcessing, setAiProcessing] = useState(false);
     const [failuresMeal, setFailuresMeal] = useState<Meal | null>(null);
+    const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
+
+    const refreshAiUsage = async () => {
+        try {
+            setAiUsage(await aiUsageService.getMyUsage());
+        } catch {
+            // Compteur indicatif : une erreur ne doit pas bloquer la page
+        }
+    };
 
     // ──────────────────────────────────────────────────────
     // Effects
@@ -71,6 +84,7 @@ const MealsPage = () => {
 
     useEffect(() => {
         loadTabs();
+        refreshAiUsage();
     }, []);
 
     useEffect(() => {
@@ -272,10 +286,12 @@ const MealsPage = () => {
     ) => {
         try {
             if (withAI) setAiProcessing(true);
-            await mealService.createMeal({ ...request, calculateMacrosWithAI: withAI }, imageFile);
+            const created = await mealService.createMeal({ ...request, calculateMacrosWithAI: withAI }, imageFile);
             toast.success(modalMode === 'duplicate'
                 ? `Repas dupliqué dans ${targetTabName ?? 'la catégorie'}`
                 : 'Repas créé');
+            if (created?.aiQuotaExhausted) toast.error(QUOTA_EXHAUSTED_MSG, { duration: 6000 });
+            if (withAI) refreshAiUsage();
             await reloadTabMeals(request.mealTabId);
             await loadTabs();
             handleCloseModal();
@@ -297,7 +313,9 @@ const MealsPage = () => {
         try {
             setAiProcessing(true);
             const updated = await mealService.calculateMacros(aiConfirm.mealId);
-            toast.success('Macros calculées');
+            if (updated.aiQuotaExhausted) toast.error(QUOTA_EXHAUSTED_MSG, { duration: 6000 });
+            else toast.success('Macros calculées');
+            refreshAiUsage();
             await reloadTabMeals(updated.mealTabId);
         } catch (error) {
             console.error('Error calculating macros:', error);
@@ -806,6 +824,11 @@ const MealsPage = () => {
                                 L'IA va analyser chaque aliment puis estimer calories, protéines,
                                 glucides et lipides à partir de la base nutritionnelle.
                             </p>
+                            {aiUsage && (
+                                <p>
+                                    Analyses IA restantes ce mois : <strong>{aiUsage.remaining} / {aiUsage.limit}</strong>
+                                </p>
+                            )}
                             <div className="ml-ai-confirm-actions">
                                 {aiConfirm.kind === 'create' ? (
                                     <>
@@ -909,6 +932,11 @@ const MealMacrosCell = ({
                     <span className="ml-macros-pgl">
                         P {Math.round(meal.totalProteins ?? 0)}g · G {Math.round(meal.totalCarbs ?? 0)}g · L {Math.round(meal.totalFats ?? 0)}g
                     </span>
+                    {meal.ingredients.some(i => i.macroSource === 'OpenFoodFacts') && (
+                        <span className="ml-macros-attrib">
+                            Données : <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">Open Food Facts</a>
+                        </span>
+                    )}
                 </div>
             ) : (
                 <button className="ml-calc-btn ml-calc-btn-sm" onClick={onCalculate}>
@@ -1000,6 +1028,7 @@ const IngredientFailuresModal = ({
                                     {!failed && ing.calories != null && (
                                         <span className="ml-failure-summary">
                                             {Math.round(ing.calories)} kcal · P{Math.round(ing.proteins ?? 0)} G{Math.round(ing.carbs ?? 0)} L{Math.round(ing.fats ?? 0)}
+                                            {ing.macroSource === 'OpenFoodFacts' && ' · Open Food Facts'}
                                         </span>
                                     )}
                                 </div>

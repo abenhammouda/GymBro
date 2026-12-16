@@ -110,7 +110,10 @@ builder.Services.AddScoped<IScheduledMealService, ScheduledMealService>();
 // Register Nutrition AI services (Gemini normalization + CIQUAL lookup)
 // OpenAiService is kept on disk but not registered — switch back by swapping the line below.
 builder.Services.AddScoped<GeminiFoodNormalizerService>();
+builder.Services.AddScoped<OpenFoodFactsService>(); // B-005 : gratuit, limiteur global (OpenFoodFactsService.MaxSearchesPerMinute, 6/min)
 builder.Services.AddScoped<NutritionCalculatorService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<AiQuotaService>();
 builder.Services.AddScoped<CoachingApp.Infrastructure.Data.Seeds.NutritionSeeder>();
 
 // Register Progress & Macro Services
@@ -125,7 +128,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "https://localhost:5173", "http://localhost:5174", "https://localhost:5174")
+        policy.WithOrigins("http://localhost:5173", "https://localhost:5173", "http://localhost:5174", "https://localhost:5174", "http://localhost:8089")
               .AllowAnyMethod()
               .AllowAnyHeader()
               .AllowCredentials(); // Required for SignalR

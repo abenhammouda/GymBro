@@ -24,13 +24,6 @@ public class NutritionSeeder
 
     public async Task SeedIfEmptyAsync(CancellationToken ct = default)
     {
-        // Clear stale negative caches created before the Gemini macro fallback was added.
-        var negativeCount = await _db.FoodAliasCaches
-            .Where(c => c.NutritionFoodId == null)
-            .ExecuteDeleteAsync(ct);
-        if (negativeCount > 0)
-            _logger.LogInformation("Cleared {Count} stale negative food alias cache entries.", negativeCount);
-
         if (await _db.NutritionFoods.AnyAsync(ct))
         {
             _logger.LogDebug("NutritionFoods already seeded — skipping.");

@@ -93,6 +93,38 @@ namespace CoachingApp.Infrastructure.Migrations
                     b.ToTable("Adherents");
                 });
 
+            modelBuilder.Entity("CoachingApp.Core.Entities.AiUsageLog", b =>
+                {
+                    b.Property<int>("AiUsageLogId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AiUsageLogId"));
+
+                    b.Property<int>("CoachId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Feature")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("Success")
+                        .HasColumnType("bit");
+
+                    b.HasKey("AiUsageLogId");
+
+                    b.HasIndex("CoachId", "CreatedAt");
+
+                    b.ToTable("AiUsageLogs");
+                });
+
             modelBuilder.Entity("CoachingApp.Core.Entities.BodyMeasurements", b =>
                 {
                     b.Property<int>("MeasurementId")
@@ -1236,6 +1268,9 @@ namespace CoachingApp.Infrastructure.Migrations
                     b.Property<int?>("MaxClients")
                         .HasColumnType("int");
 
+                    b.Property<int>("MonthlyAiAnalyses")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("MonthlyPrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -1254,6 +1289,7 @@ namespace CoachingApp.Infrastructure.Migrations
                             Features = "{\"messaging\": true, \"templates\": true, \"analytics\": false}",
                             IsActive = true,
                             MaxClients = 5,
+                            MonthlyAiAnalyses = 30,
                             MonthlyPrice = 29.99m,
                             Name = 0
                         },
@@ -1263,6 +1299,7 @@ namespace CoachingApp.Infrastructure.Migrations
                             Features = "{\"messaging\": true, \"templates\": true, \"analytics\": true}",
                             IsActive = true,
                             MaxClients = 20,
+                            MonthlyAiAnalyses = 150,
                             MonthlyPrice = 79.99m,
                             Name = 1
                         },
@@ -1271,6 +1308,7 @@ namespace CoachingApp.Infrastructure.Migrations
                             SubscriptionTierId = 3,
                             Features = "{\"messaging\": true, \"templates\": true, \"analytics\": true, \"priority_support\": true}",
                             IsActive = true,
+                            MonthlyAiAnalyses = 500,
                             MonthlyPrice = 149.99m,
                             Name = 2
                         });
@@ -1526,6 +1564,17 @@ namespace CoachingApp.Infrastructure.Migrations
                     b.HasIndex("WorkoutSessionId");
 
                     b.ToTable("WorkoutSessionExercises");
+                });
+
+            modelBuilder.Entity("CoachingApp.Core.Entities.AiUsageLog", b =>
+                {
+                    b.HasOne("CoachingApp.Core.Entities.Coach", "Coach")
+                        .WithMany()
+                        .HasForeignKey("CoachId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Coach");
                 });
 
             modelBuilder.Entity("CoachingApp.Core.Entities.BodyMeasurements", b =>

@@ -1498,3 +1498,12 @@
 .ml-failure-inputs .btn-primary:hover {
     filter: brightness(1.05);
 }
+/* Attribution Open Food Facts (licence ODbL) */
+.ml-macros-attrib {
+    color: #9ca3af;
+    font-size: 0.68rem;
+}
+.ml-macros-attrib a {
+    color: inherit;
+    text-decoration: underline;
+}

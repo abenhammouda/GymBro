@@ -7,7 +7,7 @@ export interface VideoImportResult {
     category?: string;
     videoUrl?: string;
     thumbnailUrl?: string;
-    detectionMethod?: 'dictionary' | 'gemini' | 'fallback';
+    detectionMethod?: 'dictionary' | 'gemini' | 'fallback' | 'quota';
     errorMessage?: string;
 }
 
