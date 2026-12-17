@@ -90,7 +90,7 @@ public class OpenFoodFactsResolutionTests : IDisposable
     public async Task Quota_IA_epuise_le_coach_obtient_quand_meme_ses_macros_gratuitement_via_OFF()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 30);
+        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 100);
         var off = RizBasmati();
         var gemini = FakeHttpHandler.Returning(QuinoaJson);
 
@@ -101,7 +101,7 @@ public class OpenFoodFactsResolutionTests : IDisposable
         Assert.Equal("OpenFoodFacts", r.Source);
         Assert.Equal(350m, r.Calories);
         Assert.Equal(0, gemini.CallCount);
-        Assert.Equal(30, await _t.Db.AiUsageLogs.CountAsync()); // rien d'écrit en plus
+        Assert.Equal(100, await _t.Db.AiUsageLogs.CountAsync()); // rien d'écrit en plus
     }
 
     // ---------- 2. Ordre ----------
@@ -177,7 +177,7 @@ public class OpenFoodFactsResolutionTests : IDisposable
     public async Task OFF_sans_resultat_et_quota_epuise_Gemini_non_appele_aucun_cache_et_le_resultat_le_signale()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 30);
+        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 100);
         var off = OffFake.Empty();
         var gemini = FakeHttpHandler.Returning(QuinoaJson);
 
@@ -188,7 +188,7 @@ public class OpenFoodFactsResolutionTests : IDisposable
         Assert.Equal(0, gemini.CallCount);
         Assert.Empty(await _t.Db.FoodAliasCaches.ToListAsync());
         Assert.Empty(await _t.Db.NutritionFoods.ToListAsync());
-        Assert.Equal(30, await _t.Db.AiUsageLogs.CountAsync());
+        Assert.Equal(100, await _t.Db.AiUsageLogs.CountAsync());
     }
 
     [Fact]

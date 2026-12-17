@@ -412,8 +412,8 @@ public class CoachingDbContext : DbContext
             {
                 SubscriptionTierId = 1,
                 Name = CoachingApp.Core.Enums.SubscriptionTierName.Starter,
-                MonthlyAiAnalyses = 30,
-                MaxClients = 5,
+                MonthlyAiAnalyses = 100,
+                MaxClients = 50,
                 MonthlyPrice = 29.99m,
                 Features = "{\"messaging\": true, \"templates\": true, \"analytics\": false}",
                 IsActive = true
@@ -422,8 +422,8 @@ public class CoachingDbContext : DbContext
             {
                 SubscriptionTierId = 2,
                 Name = CoachingApp.Core.Enums.SubscriptionTierName.Pro,
-                MonthlyAiAnalyses = 150,
-                MaxClients = 20,
+                MonthlyAiAnalyses = 300,
+                MaxClients = 100,
                 MonthlyPrice = 79.99m,
                 Features = "{\"messaging\": true, \"templates\": true, \"analytics\": true}",
                 IsActive = true
@@ -432,8 +432,8 @@ public class CoachingDbContext : DbContext
             {
                 SubscriptionTierId = 3,
                 Name = CoachingApp.Core.Enums.SubscriptionTierName.Premium,
-                MonthlyAiAnalyses = 500,
-                MaxClients = null,
+                MonthlyAiAnalyses = 1000,
+                MaxClients = 500,
                 MonthlyPrice = 149.99m,
                 Features = "{\"messaging\": true, \"templates\": true, \"analytics\": true, \"priority_support\": true}",
                 IsActive = true

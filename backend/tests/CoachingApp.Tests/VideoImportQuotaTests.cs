@@ -81,7 +81,7 @@ public class VideoImportQuotaTests : IDisposable
     public async Task Dictionnaire_fonctionne_meme_quand_le_quota_est_epuise()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 30);
+        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 100);
         var handler = FakeHttpHandler.Returning(BenchJson);
         var (svc, _) = Build(handler);
 
@@ -89,14 +89,14 @@ public class VideoImportQuotaTests : IDisposable
 
         Assert.Equal("dictionary", r.DetectionMethod);
         Assert.Equal(0, handler.CallCount);
-        Assert.Equal(30, await _t.Db.AiUsageLogs.CountAsync());
+        Assert.Equal(100, await _t.Db.AiUsageLogs.CountAsync());
     }
 
     [Fact]
     public async Task Quota_epuise_detectionMethod_quota_aucun_appel_Gemini_et_l_import_continue()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 30);
+        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 100);
         var handler = FakeHttpHandler.Returning(BenchJson);
         var (svc, repo) = Build(handler);
 
@@ -108,7 +108,7 @@ public class VideoImportQuotaTests : IDisposable
         Assert.Equal("Mystery Clip 42", r.Name);
         Assert.Single(repo.Added);
         Assert.Equal(0, handler.CallCount);
-        Assert.Equal(30, await _t.Db.AiUsageLogs.CountAsync());
+        Assert.Equal(100, await _t.Db.AiUsageLogs.CountAsync());
     }
 
     [Fact]

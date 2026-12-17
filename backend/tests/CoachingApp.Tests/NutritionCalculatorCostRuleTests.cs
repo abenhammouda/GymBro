@@ -73,7 +73,7 @@ public class NutritionCalculatorCostRuleTests : IDisposable
     public async Task Cache_et_CIQUAL_fonctionnent_meme_quand_le_quota_est_epuise()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 30);
+        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 100);
         _t.AddFood("white rice cooked", "riz blanc cuit");
         var handler = FakeHttpHandler.Returning(QuinoaJson);
 
@@ -82,14 +82,14 @@ public class NutritionCalculatorCostRuleTests : IDisposable
         Assert.False(r.Failed);
         Assert.False(r.QuotaExhausted);
         Assert.Equal(0, handler.CallCount);
-        Assert.Equal(30, await _t.Db.AiUsageLogs.CountAsync());
+        Assert.Equal(100, await _t.Db.AiUsageLogs.CountAsync());
     }
 
     [Fact]
     public async Task Quota_epuise_Gemini_n_est_pas_appele_aucun_cache_negatif_et_le_resultat_le_signale()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 30);
+        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 100);
         var handler = FakeHttpHandler.Returning(QuinoaJson);
 
         var r = await Build(handler).CalculateAsync("quinoa", 100, coach.CoachId);
@@ -98,7 +98,7 @@ public class NutritionCalculatorCostRuleTests : IDisposable
         Assert.True(r.QuotaExhausted);
         Assert.Equal(0, handler.CallCount);
         Assert.Empty(await _t.Db.FoodAliasCaches.ToListAsync());
-        Assert.Equal(30, await _t.Db.AiUsageLogs.CountAsync()); // rien d'ecrit
+        Assert.Equal(100, await _t.Db.AiUsageLogs.CountAsync()); // rien d'ecrit
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class NutritionCalculatorCostRuleTests : IDisposable
     public async Task Ingredients_differents_font_un_appel_chacun_et_le_quota_epuise_en_cours_de_route_bloque_la_suite()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 29); // il reste 1 appel
+        _t.AddUsage(coach.CoachId, TestDb.DefaultNow.UtcDateTime, 99); // il reste 1 appel
         var handler = FakeHttpHandler.Returning(QuinoaJson);
 
         var results = await Build(handler).CalculateManyAsync(
@@ -180,7 +180,7 @@ public class NutritionCalculatorCostRuleTests : IDisposable
         Assert.True(results[1].QuotaExhausted);
         Assert.True(results[2].QuotaExhausted);
         Assert.Equal(1, handler.CallCount);
-        Assert.Equal(30, await _t.Db.AiUsageLogs.CountAsync());
+        Assert.Equal(100, await _t.Db.AiUsageLogs.CountAsync());
         Assert.DoesNotContain(await _t.Db.FoodAliasCaches.ToListAsync(), c => c.NormalizedInput == "lentilles");
     }
 
@@ -247,7 +247,7 @@ public class NutritionCalculatorCostRuleTests : IDisposable
     {
         var a = _t.AddCoach();
         var b = _t.AddCoach();
-        _t.AddUsage(b.CoachId, TestDb.DefaultNow.UtcDateTime, 30);
+        _t.AddUsage(b.CoachId, TestDb.DefaultNow.UtcDateTime, 100);
         var handler = FakeHttpHandler.Returning(QuinoaJson);
 
         var r = await Build(handler).CalculateAsync("quinoa", 100, a.CoachId);
@@ -260,7 +260,7 @@ public class NutritionCalculatorCostRuleTests : IDisposable
     public async Task Le_quota_du_mois_precedent_ne_bloque_pas_l_appel()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, Utc(2026, 10, 20), 30);
+        _t.AddUsage(coach.CoachId, Utc(2026, 10, 20), 100);
         var handler = FakeHttpHandler.Returning(QuinoaJson);
 
         var r = await Build(handler).CalculateAsync("quinoa", 100, coach.CoachId);

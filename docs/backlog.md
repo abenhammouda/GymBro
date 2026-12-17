@@ -20,7 +20,7 @@ Modèle d'un besoin :
 - **Statut** : en cours
 - **Source** : constat technique — aucun plafond sur les appels Gemini (import vidéo, macros des repas).
 - **Valeur client** : un nombre d'analyses IA clair par abonnement, visible dans l'application.
-- **Coût de fonctionnement estimé** : aucun coût ajouté. Plafonne la dépense Gemini par coach : au plus 30 (Starter), 150 (Pro) ou 500 (Premium) appels par mois.
+- **Coût de fonctionnement estimé** : aucun coût ajouté. Plafonne la dépense Gemini par coach : au plus 100 (Starter), 300 (Pro) ou 1 000 (Premium) appels par mois (relevés le 17/12/2026, au lieu de 30 / 150 / 500). Avec gemini-3.5-flash-lite, un appel coûte ~0,0005 $ : au plus ~0,50 $ par mois pour un coach Premium.
 - **Description** : champ `MonthlyAiAnalyses` sur les paliers, journal `AiUsageLog`, service `AiQuotaService` consulté juste avant chaque appel Gemini. Quota épuisé : l'import vidéo continue sans détection, le calcul de macros est refusé avec un message. Compteur affiché dans l'import en masse et la page repas. Inclut deux économies : ne plus effacer le cache négatif des aliments au démarrage, et dédoublonner les ingrédients d'un même repas.
 
 ## B-005 — Open Food Facts avant Gemini pour les macros des aliments
@@ -43,7 +43,7 @@ Modèle d'un besoin :
 - **Source** : constat technique — `SubscriptionTier.MaxClients` n'est lu nulle part ; `CreateCoachClient` prend le `CoachId` dans le corps de la requête au lieu du token.
 - **Valeur client** : des abonnements qui correspondent à ce qui est vendu.
 - **Coût de fonctionnement estimé** : nul.
-- **Description** : refuser l'ajout d'un client au-delà de `MaxClients`, et lire l'identité du coach dans le token.
+- **Description** : refuser l'ajout d'un client au-delà de `MaxClients`, et lire l'identité du coach dans le token. Limites décidées le 17/12/2026 : 50 adhérents (Starter), 100 (Pro), 500 (Premium).
 
 ## B-004 — Maîtriser le stockage des vidéos
 - **Statut** : proposé
@@ -51,3 +51,10 @@ Modèle d'un besoin :
 - **Valeur client** : aucune directe.
 - **Coût de fonctionnement estimé** : réduit le disque consommé chez l'hébergeur ; à chiffrer selon l'offre.
 - **Description** : supprimer le fichier quand l'exercice est supprimé, plafonner le stockage par palier, vérifier l'extension et la taille côté serveur.
+
+## B-006 — Parrainage entre coachs
+- **Statut** : proposé
+- **Source** : demande du propriétaire du projet (17/12/2026) : attirer des coachs par le bouche-à-oreille plutôt que par une période gratuite.
+- **Valeur client** : le coach parrain gagne un mois gratuit pour chaque coach qu'il fait venir ; le filleul peut aussi recevoir un avantage de bienvenue.
+- **Coût de fonctionnement estimé** : aucun coût technique (pas de service externe). Coût commercial : un mois d'abonnement offert par parrainage réussi (29,99 à 149,99 TND).
+- **Description** : chaque coach a un lien de parrainage personnel. Un coach inscrit par ce lien est rattaché à son parrain. Quand le filleul paie son premier mois, le parrain reçoit un mois gratuit sur son palier. Garde-fous : pas d'auto-parrainage, récompense seulement après un vrai paiement, plafond de mois offerts par an.

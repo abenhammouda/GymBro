@@ -27,52 +27,52 @@ public class AiQuotaServiceTests : IDisposable
     public async Task A_la_limite_le_dernier_passe_puis_le_suivant_est_refuse_sans_rien_ecrire()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, Utc(2026, 11, 2), 29);
+        _t.AddUsage(coach.CoachId, Utc(2026, 11, 2), 99);
         var q = _t.Quota();
 
-        Assert.True(await q.TryConsumeAsync(coach.CoachId, AiFeature.FoodMacros, "m")); // 30e
-        Assert.Equal(30, await _t.Db.AiUsageLogs.CountAsync());
+        Assert.True(await q.TryConsumeAsync(coach.CoachId, AiFeature.FoodMacros, "m")); // 100e
+        Assert.Equal(100, await _t.Db.AiUsageLogs.CountAsync());
 
-        Assert.False(await q.TryConsumeAsync(coach.CoachId, AiFeature.FoodMacros, "m")); // 31e
+        Assert.False(await q.TryConsumeAsync(coach.CoachId, AiFeature.FoodMacros, "m")); // 101e
         Assert.Null(await q.ConsumeAsync(coach.CoachId, AiFeature.FoodMacros, "m"));
-        Assert.Equal(30, await _t.Db.AiUsageLogs.CountAsync());
+        Assert.Equal(100, await _t.Db.AiUsageLogs.CountAsync());
     }
 
     [Fact]
-    public async Task Coach_sans_palier_a_30()
+    public async Task Coach_sans_palier_a_100()
     {
         var coach = _t.AddCoach(tierId: null);
         var s = await _t.Quota().GetStatusAsync(coach.CoachId);
-        Assert.Equal(30, s.Limit);
+        Assert.Equal(100, s.Limit);
     }
 
     [Fact]
-    public async Task Paliers_Starter_30_Pro_150_Premium_500()
+    public async Task Paliers_Starter_100_Pro_300_Premium_1000()
     {
-        Assert.Equal(30, (await _t.Quota().GetStatusAsync(_t.AddCoach(1).CoachId)).Limit);
-        Assert.Equal(150, (await _t.Quota().GetStatusAsync(_t.AddCoach(2).CoachId)).Limit);
-        Assert.Equal(500, (await _t.Quota().GetStatusAsync(_t.AddCoach(3).CoachId)).Limit);
+        Assert.Equal(100, (await _t.Quota().GetStatusAsync(_t.AddCoach(1).CoachId)).Limit);
+        Assert.Equal(300, (await _t.Quota().GetStatusAsync(_t.AddCoach(2).CoachId)).Limit);
+        Assert.Equal(1000, (await _t.Quota().GetStatusAsync(_t.AddCoach(3).CoachId)).Limit);
     }
 
     [Fact]
-    public async Task Palier_Pro_autorise_150_appels_pas_151()
+    public async Task Palier_Pro_autorise_300_appels_pas_301()
     {
         var coach = _t.AddCoach(2);
-        _t.AddUsage(coach.CoachId, Utc(2026, 11, 3), 149);
+        _t.AddUsage(coach.CoachId, Utc(2026, 11, 3), 299);
         var q = _t.Quota();
         Assert.True(await q.TryConsumeAsync(coach.CoachId, AiFeature.FoodMacros, "m"));
         Assert.False(await q.TryConsumeAsync(coach.CoachId, AiFeature.FoodMacros, "m"));
     }
 
     [Fact]
-    public async Task Palier_a_zero_retombe_sur_30()
+    public async Task Palier_a_zero_retombe_sur_100()
     {
         var tier = await _t.Db.SubscriptionTiers.FirstAsync(t => t.SubscriptionTierId == 2);
         tier.MonthlyAiAnalyses = 0;
         await _t.Db.SaveChangesAsync();
         var coach = _t.AddCoach(2);
 
-        Assert.Equal(30, (await _t.Quota().GetStatusAsync(coach.CoachId)).Limit);
+        Assert.Equal(100, (await _t.Quota().GetStatusAsync(coach.CoachId)).Limit);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class AiQuotaServiceTests : IDisposable
     public async Task Les_lignes_du_mois_precedent_ne_comptent_plus()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, Utc(2026, 10, 15), 30); // octobre plein
+        _t.AddUsage(coach.CoachId, Utc(2026, 10, 15), 100); // octobre plein
 
         var q = _t.Quota(); // horloge : 14 novembre
         Assert.Equal(0, (await q.GetStatusAsync(coach.CoachId)).Used);
@@ -148,7 +148,7 @@ public class AiQuotaServiceTests : IDisposable
     {
         var a = _t.AddCoach();
         var b = _t.AddCoach();
-        _t.AddUsage(b.CoachId, Utc(2026, 11, 2), 30);
+        _t.AddUsage(b.CoachId, Utc(2026, 11, 2), 100);
 
         var q = _t.Quota();
         Assert.Equal(0, (await q.GetStatusAsync(a.CoachId)).Used);
@@ -165,8 +165,8 @@ public class AiQuotaServiceTests : IDisposable
         var s = await _t.Quota().GetStatusAsync(coach.CoachId);
 
         Assert.Equal(12, s.Used);
-        Assert.Equal(150, s.Limit);
-        Assert.Equal(138, s.Remaining);
+        Assert.Equal(300, s.Limit);
+        Assert.Equal(288, s.Remaining);
         Assert.Equal(Utc(2026, 11, 1), s.PeriodStart);
         Assert.Equal(Utc(2026, 12, 1), s.PeriodEnd);
     }
@@ -175,10 +175,10 @@ public class AiQuotaServiceTests : IDisposable
     public async Task GetStatus_remaining_ne_descend_pas_sous_zero()
     {
         var coach = _t.AddCoach();
-        _t.AddUsage(coach.CoachId, Utc(2026, 11, 5), 35); // depassement herite (ex. palier retrograde)
+        _t.AddUsage(coach.CoachId, Utc(2026, 11, 5), 105); // depassement herite (ex. palier retrograde)
 
         var s = await _t.Quota().GetStatusAsync(coach.CoachId);
-        Assert.Equal(35, s.Used);
+        Assert.Equal(105, s.Used);
         Assert.Equal(0, s.Remaining);
     }
 

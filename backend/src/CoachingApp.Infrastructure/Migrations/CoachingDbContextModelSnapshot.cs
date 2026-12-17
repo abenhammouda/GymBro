@@ -1288,8 +1288,8 @@ namespace CoachingApp.Infrastructure.Migrations
                             SubscriptionTierId = 1,
                             Features = "{\"messaging\": true, \"templates\": true, \"analytics\": false}",
                             IsActive = true,
-                            MaxClients = 5,
-                            MonthlyAiAnalyses = 30,
+                            MaxClients = 50,
+                            MonthlyAiAnalyses = 100,
                             MonthlyPrice = 29.99m,
                             Name = 0
                         },
@@ -1298,8 +1298,8 @@ namespace CoachingApp.Infrastructure.Migrations
                             SubscriptionTierId = 2,
                             Features = "{\"messaging\": true, \"templates\": true, \"analytics\": true}",
                             IsActive = true,
-                            MaxClients = 20,
-                            MonthlyAiAnalyses = 150,
+                            MaxClients = 100,
+                            MonthlyAiAnalyses = 300,
                             MonthlyPrice = 79.99m,
                             Name = 1
                         },
@@ -1308,7 +1308,8 @@ namespace CoachingApp.Infrastructure.Migrations
                             SubscriptionTierId = 3,
                             Features = "{\"messaging\": true, \"templates\": true, \"analytics\": true, \"priority_support\": true}",
                             IsActive = true,
-                            MonthlyAiAnalyses = 500,
+                            MaxClients = 500,
+                            MonthlyAiAnalyses = 1000,
                             MonthlyPrice = 149.99m,
                             Name = 2
                         });

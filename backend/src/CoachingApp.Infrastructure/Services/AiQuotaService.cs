@@ -14,7 +14,7 @@ namespace CoachingApp.Infrastructure.Services;
 public class AiQuotaService
 {
     /// <summary>Limite d'un coach sans palier (= limite Starter).</summary>
-    public const int DefaultMonthlyLimit = 30;
+    public const int DefaultMonthlyLimit = 100;
 
     private readonly CoachingDbContext _db;
     private readonly TimeProvider _time;
