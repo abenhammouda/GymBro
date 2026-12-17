@@ -46,6 +46,12 @@ public record UpdateMealRequest(
     List<MealIngredientDto> Ingredients
 );
 
+/// <summary>Noms d'ingrédients à vérifier avant de proposer le calcul IA.</summary>
+public record CheckIngredientsRequest(List<string> Names);
+
+/// <summary>Ingrédients ni en cache ni dans CIQUAL : leur calcul pourrait demander l'IA (ou Open Food Facts).</summary>
+public record CheckIngredientsResponse(List<string> Unknown);
+
 public record ManualMacrosDto(
     decimal Calories,
     decimal Proteins,

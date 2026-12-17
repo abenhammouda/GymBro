@@ -327,6 +327,15 @@ public class VideoImportService
         if (frames.Count == 0 && string.IsNullOrWhiteSpace(title))
             return (null, false);
 
+        // No Gemini key configured: no call, no quota (fallback to the title).
+        if (!_geminiService.IsConfigured)
+        {
+            _logger.LogWarning("GeminiApi:ApiKey not configured, skipping Gemini for '{Title}'", title);
+            foreach (var f in frames)
+                try { File.Delete(f); } catch { }
+            return (null, false);
+        }
+
         var usage = await _quota.ConsumeAsync(coachId, AiFeature.ExerciseDetection, _geminiService.Model);
         if (usage == null)
         {

@@ -192,6 +192,13 @@ public class MealService
     }
 
     /// <summary>
+    /// Free check (cache + CIQUAL, no AI, no Open Food Facts, nothing written): ingredient names whose
+    /// macro calculation might need the AI. Empty list → the calculation is free, no need to ask the coach.
+    /// </summary>
+    public Task<List<string>> FindUnknownIngredientsAsync(IEnumerable<string> names, CancellationToken ct = default)
+        => _nutrition.FindUnknownAsync(names, ct);
+
+    /// <summary>
     /// Manual macro entry for one ingredient (used when AI failed to match the food).
     /// </summary>
     public async Task<MealResponse?> SetIngredientMacrosAsync(int mealId, int ingredientId, ManualMacrosDto dto, CancellationToken ct = default)

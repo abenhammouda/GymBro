@@ -21,9 +21,13 @@ public class GeminiVisionService
     {
         _httpClient = httpClientFactory.CreateClient();
         _logger = logger;
-        _apiKey = config["GeminiApi:ApiKey"] ?? throw new InvalidOperationException("GeminiApi:ApiKey not configured");
-        _model = config["GeminiApi:Model"] ?? "gemini-2.5-flash";
+        // Clé absente (B-002 : user-secrets ou appsettings.Production.json) : le service reste utilisable, sans IA.
+        _apiKey = config["GeminiApi:ApiKey"] ?? string.Empty;
+        _model = config["GeminiApi:Model"] ?? "gemini-3.5-flash-lite";
     }
+
+    /// <summary>false si GeminiApi:ApiKey est vide : ne pas consommer de quota ni appeler Gemini.</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(_apiKey);
 
     /// <summary>Modèle Gemini utilisé (journalisé dans AiUsageLog).</summary>
     public string Model => _model;
@@ -76,7 +80,7 @@ public class GeminiVisionService
                     maxOutputTokens = 512,
                     // Disable thinking: consumes the entire token budget (188/200 tokens
                     // observed), leaving almost nothing for the actual response.
-                    thinkingConfig = new { thinkingBudget = 0 }
+                    thinkingConfig = GeminiThinking.MinimalConfigFor(_model)
                 }
             };
 

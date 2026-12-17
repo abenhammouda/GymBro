@@ -21,7 +21,13 @@ builder.Services.AddDbContext<CoachingDbContext>(options =>
 
 // Configure JWT Authentication
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
-var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("JWT SecretKey not configured");
+// B-002 : aucun secret dans appsettings.json. En local : user-secrets ; sur l'hébergeur : appsettings.Production.json
+// (non versionné) ou variable d'environnement JwtSettings__SecretKey.
+var secretKey = jwtSettings["SecretKey"];
+if (string.IsNullOrWhiteSpace(secretKey) || Encoding.UTF8.GetByteCount(secretKey) < 32)
+    throw new InvalidOperationException(
+        "JwtSettings:SecretKey absent ou trop court (32 octets minimum). En local : " +
+        "dotnet user-secrets set \"JwtSettings:SecretKey\" \"<clé aléatoire>\" --project backend/src/CoachingApp.API");
 
 builder.Services.AddAuthentication(options =>
 {

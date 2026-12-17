@@ -29,6 +29,20 @@ public class NutritionCalculatorService
     private readonly ILogger<NutritionCalculatorService> _logger;
     private const double MinConfidence = 0.5;
 
+    /// <summary>
+    /// Score minimal pour rapprocher les noms canoniques renvoyés par l'IA d'un aliment CIQUAL (même seuil que le
+    /// rapprochement direct). En dessous, on garde les macros estimées par Gemini plutôt qu'un aliment sans rapport.
+    /// </summary>
+    internal const double AiMatchThreshold = 0.5;
+
+    // Mots sans valeur pour comparer deux noms d'aliments : sans ce filtre, « tajine de kefta » et
+    // « huile de tournesol » partageaient « de » et étaient rapprochés.
+    private static readonly HashSet<string> MatchStopWords = new()
+    {
+        "de", "du", "des", "la", "le", "les", "au", "aux", "en", "et", "a", "un", "une",
+        "the", "of", "and", "with", "in", "on"
+    };
+
     public NutritionCalculatorService(
         CoachingDbContext db,
         GeminiFoodNormalizerService normalizer,
@@ -111,6 +125,48 @@ public class NutritionCalculatorService
         return results;
     }
 
+    /// <summary>Nombre maximal de noms vérifiés par appel de <see cref="FindUnknownAsync"/>.</summary>
+    public const int MaxNamesToCheck = 100;
+
+    /// <summary>
+    /// Vérification gratuite, sans écriture ni appel externe : renvoie, dédoublonnés et dans l'ordre, les noms
+    /// qui ne sont ni dans FoodAliasCache (positif ou négatif) ni rapprochables de CIQUAL, c'est-à-dire ceux
+    /// dont le calcul pourrait demander Gemini. Open Food Facts n'est pas interrogé ici (limite globale de
+    /// recherches par minute) : un produit qu'il connaît figure donc dans la liste.
+    /// Mêmes règles que <see cref="ResolveFoodAsync"/> pour le cache et CIQUAL.
+    /// </summary>
+    public async Task<List<string>> FindUnknownAsync(IEnumerable<string> rawNames, CancellationToken ct = default)
+    {
+        var byKey = new Dictionary<string, string>();
+        foreach (var raw in rawNames)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var key = Normalize(raw);
+            if (!byKey.ContainsKey(key)) byKey[key] = raw.Trim();
+            if (byKey.Count >= MaxNamesToCheck) break;
+        }
+        if (byKey.Count == 0) return new List<string>();
+
+        var keys = byKey.Keys.ToList();
+        var cachedKeys = await _db.FoodAliasCaches
+            .Where(c => keys.Contains(c.NormalizedInput))
+            .Select(c => c.NormalizedInput)
+            .ToListAsync(ct);
+        var cached = cachedKeys.ToHashSet();
+
+        var remaining = keys.Where(k => !cached.Contains(k)).ToList();
+        if (remaining.Count == 0) return new List<string>();
+
+        var allFoods = await _db.NutritionFoods
+            .Where(f => f.Source != OpenFoodFactsService.SourceName)
+            .ToListAsync(ct);
+
+        return remaining
+            .Where(k => TryDirectFuzzyMatch(k, allFoods) == null)
+            .Select(k => byKey[k])
+            .ToList();
+    }
+
     private async Task<(NutritionFood? Food, bool QuotaExhausted)> ResolveFoodAsync(
         string rawName, string key, int coachId, CancellationToken ct)
     {
@@ -168,6 +224,12 @@ public class NutritionCalculatorService
         if (food == null)
         {
             // 4. AI call (paid) → canonical name match → Gemini macros fallback
+            if (!_normalizer.IsConfigured)
+            {
+                // No key: no call, no quota, no negative cache (the food may be valid).
+                _logger.LogWarning("GeminiApi:ApiKey not configured, skipping Gemini for '{Raw}'", rawName);
+                return (null, false);
+            }
             var usage = await _quota.ConsumeAsync(coachId, AiFeature.FoodMacros, _normalizer.Model);
             if (usage == null)
             {
@@ -263,7 +325,7 @@ public class NutritionCalculatorService
                     BestScore(Normalize(nf.CanonicalName), candidates),
                     nf.CanonicalNameFr == null ? 0 : BestScore(Normalize(nf.CanonicalNameFr), candidates))
             })
-            .Where(x => x.Score > 0)
+            .Where(x => x.Score >= AiMatchThreshold)
             .OrderByDescending(x => x.Score)
             .FirstOrDefault();
 
@@ -324,7 +386,7 @@ public class NutritionCalculatorService
 
     private static HashSet<string> Tokens(string s) =>
         s.Split(new[] { ' ', ',', '-', '\'', '’', '/' }, StringSplitOptions.RemoveEmptyEntries)
-         .Where(t => t.Length > 1)
+         .Where(t => t.Length > 1 && !MatchStopWords.Contains(t))
          .ToHashSet();
 
     public static string Normalize(string input)

@@ -16,9 +16,26 @@ const QUOTA_EXHAUSTED_MSG =
     "Quota IA mensuel épuisé : le repas est enregistré, mais certains aliments n'ont pas été analysés. Saisissez leurs macros à la main.";
 
 type PendingCreate ={ request: CreateMealRequest; imageFile?: File; targetTabName?: string };
+// unknown : aliments ni en cache ni dans CIQUAL (null si la vérification a échoué)
 type AiConfirmContext =
-    | { kind: 'create'; pending: PendingCreate }
-    | { kind: 'existing'; mealId: number; mealName: string };
+    | { kind: 'create'; pending: PendingCreate; unknown: string[] | null }
+    | { kind: 'existing'; mealId: number; mealName: string; unknown: string[] | null };
+
+/** Ingrédients que le calcul des macros traitera (les macros saisies à la main sont conservées). */
+const ingredientsToCompute = (ingredients: MealIngredient[]) =>
+    ingredients
+        .filter(i => !(i.macroSource === 'Manual' && i.calories != null))
+        .map(i => i.name)
+        .filter(n => n.trim().length > 0);
+
+/** Aliments inconnus (vérification gratuite) ; null si la vérification a échoué, on demande alors au coach. */
+const findUnknownIngredients = async (names: string[]): Promise<string[] | null> => {
+    try {
+        return await mealService.checkIngredients(names);
+    } catch {
+        return null;
+    }
+};
 
 // ──────────────────────────────────────────────────────────
 // Visual mapping for the leading meal icon. Since we don't store
@@ -272,9 +289,17 @@ const MealsPage = () => {
             return;
         }
 
+        // Tous les aliments sont connus (cache ou CIQUAL) : calcul gratuit, sans demander au coach.
+        const unknown = await findUnknownIngredients(ingredientsToCompute(allIngredients));
+        if (unknown !== null && unknown.length === 0) {
+            await submitCreate(createData, undefined, targetTab?.name, true);
+            return;
+        }
+
         setAiConfirm({
             kind: 'create',
-            pending: { request: createData, targetTabName: targetTab?.name }
+            pending: { request: createData, targetTabName: targetTab?.name },
+            unknown
         });
     };
 
@@ -304,15 +329,25 @@ const MealsPage = () => {
         }
     };
 
-    const triggerAiCalcForExisting = (meal: Meal) => {
-        setAiConfirm({ kind: 'existing', mealId: meal.mealId, mealName: meal.name });
+    const triggerAiCalcForExisting = async (meal: Meal) => {
+        // Tous les aliments sont connus : calcul gratuit, sans demander au coach.
+        const unknown = await findUnknownIngredients(ingredientsToCompute(meal.ingredients));
+        if (unknown !== null && unknown.length === 0) {
+            await runAiCalcForExisting(meal.mealId);
+            return;
+        }
+        setAiConfirm({ kind: 'existing', mealId: meal.mealId, mealName: meal.name, unknown });
     };
 
     const confirmAiCalcForExisting = async () => {
         if (!aiConfirm || aiConfirm.kind !== 'existing') return;
+        await runAiCalcForExisting(aiConfirm.mealId);
+    };
+
+    const runAiCalcForExisting = async (mealId: number) => {
         try {
             setAiProcessing(true);
-            const updated = await mealService.calculateMacros(aiConfirm.mealId);
+            const updated = await mealService.calculateMacros(mealId);
             if (updated.aiQuotaExhausted) toast.error(QUOTA_EXHAUSTED_MSG, { duration: 6000 });
             else toast.success('Macros calculées');
             refreshAiUsage();
@@ -820,10 +855,26 @@ const MealsPage = () => {
                                     ? 'Calculer les macros avec l\'IA ?'
                                     : `Calculer les macros de « ${aiConfirm.mealName} » ?`}
                             </h3>
-                            <p>
-                                L'IA va analyser chaque aliment puis estimer calories, protéines,
-                                glucides et lipides à partir de la base nutritionnelle.
-                            </p>
+                            {aiConfirm.unknown && aiConfirm.unknown.length > 0 ? (
+                                <>
+                                    <p>
+                                        {aiConfirm.unknown.length === 1
+                                            ? 'Cet aliment n\'est pas encore dans la base nutritionnelle :'
+                                            : `Ces ${aiConfirm.unknown.length} aliments ne sont pas encore dans la base nutritionnelle :`}
+                                    </p>
+                                    <p><strong>{aiConfirm.unknown.join(', ')}</strong></p>
+                                    <p>
+                                        Ils seront d'abord cherchés dans Open Food Facts (gratuit) ; l'IA n'est utilisée
+                                        que pour ceux qui restent introuvables, une analyse par aliment au plus.
+                                        Les autres aliments sont calculés sans IA.
+                                    </p>
+                                </>
+                            ) : (
+                                <p>
+                                    L'IA va analyser les aliments inconnus puis estimer calories, protéines,
+                                    glucides et lipides à partir de la base nutritionnelle.
+                                </p>
+                            )}
                             {aiUsage && (
                                 <p>
                                     Analyses IA restantes ce mois : <strong>{aiUsage.remaining} / {aiUsage.limit}</strong>

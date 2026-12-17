@@ -136,6 +136,9 @@ public class YouTubeMetadataService
     /// <summary>
     /// Extracts frames from a local video file using FFmpeg.
     /// </summary>
+    /// <summary>Plus grand côté (px) des images envoyées à Gemini : 384 = une seule unité de 258 tokens.</summary>
+    public const int MaxFrameSide = 384;
+
     public async Task<List<string>> ExtractFramesFromFileAsync(string videoPath, int frameCount = 3)
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "gymbro_frames_" + Guid.NewGuid().ToString("N")[..8]);
@@ -147,7 +150,11 @@ public class YouTubeMetadataService
             // Use FFmpeg to extract `frameCount` evenly-spaced frames
             var outputPattern = Path.Combine(tempDir, "frame_%02d.jpg");
             var ffmpegPath = FindFfmpeg();
-            var args = $"-v quiet -i \"{videoPath}\" -vf \"fps=1/{GetFrameInterval(videoPath)}\" -vframes {frameCount} -q:v 2 \"{outputPattern}\" -y";
+            // Règle coût : images ramenées à 384 px max de chaque côté (sans agrandir les petites).
+            // Gemini compte 258 tokens par image ≤ 384 px, et 258 par tuile de 768 px au-delà :
+            // une image 1080p pèse 6 tuiles, soit ~6x plus cher pour la même reconnaissance d'exercice.
+            var scale = $"scale='min({MaxFrameSide},iw)':'min({MaxFrameSide},ih)':force_original_aspect_ratio=decrease";
+            var args = $"-v quiet -i \"{videoPath}\" -vf \"fps=1/{GetFrameInterval(videoPath)},{scale}\" -vframes {frameCount} -q:v 2 \"{outputPattern}\" -y";
 
             await RunProcessAsync(ffmpegPath, args);
 

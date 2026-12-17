@@ -116,7 +116,7 @@ public class NutritionCalculatorCostRuleTests : IDisposable
         Assert.Equal(coach.CoachId, log.CoachId);
         Assert.Equal(AiFeature.FoodMacros, log.Feature);
         Assert.True(log.Success);
-        Assert.Equal("gemini-2.5-flash", log.Model);
+        Assert.Equal("gemini-3.5-flash-lite", log.Model);
         var cache = await _t.Db.FoodAliasCaches.SingleAsync();
         Assert.Equal("quinoa", cache.NormalizedInput);
         Assert.NotNull(cache.NutritionFoodId);

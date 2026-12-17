@@ -98,6 +98,18 @@ public class MealsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Vérification gratuite avant le calcul des macros : renvoie les ingrédients inconnus (ni en cache ni
+    /// dans CIQUAL). Liste vide → le calcul ne consommera pas de quota IA, inutile de demander au coach.
+    /// </summary>
+    [HttpPost("check-ingredients")]
+    public async Task<ActionResult<CheckIngredientsResponse>> CheckIngredients([FromBody] CheckIngredientsRequest request, CancellationToken ct)
+    {
+        if (request?.Names == null) return BadRequest("Invalid request");
+        var unknown = await _mealService.FindUnknownIngredientsAsync(request.Names, ct);
+        return Ok(new CheckIngredientsResponse(unknown));
+    }
+
     [HttpPost("{id}/calculate-macros")]
     public async Task<ActionResult<MealResponse>> CalculateMacros(int id)
     {

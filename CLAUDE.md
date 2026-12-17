@@ -52,4 +52,12 @@ Services payants ou à quota aujourd'hui : Gemini (`GeminiVisionService`, `Gemin
 4. `revue-code` relit le diff et rend ses constats ; `dev-coachflow` corrige.
 5. `tests-coachflow` écrit et lance les tests du besoin.
 
-Aucun agent ne commite, ne pousse, ni ne touche à `appsettings.json` (il contient des secrets).
+Aucun agent ne commite, ne pousse, ni ne touche à `appsettings.json`.
+
+## Secrets
+
+`appsettings.json` n'est plus suivi par git et ne contient aucun secret ; `appsettings.template.json` est le modèle versionné. Les secrets se rangent :
+- en local, dans les user-secrets de `CoachingApp.API` : `dotnet user-secrets set "GeminiApi:ApiKey" "..." --project backend/src/CoachingApp.API` ;
+- sur l'hébergeur, dans un `appsettings.Production.json` non versionné ou en variables d'environnement (`JwtSettings__SecretKey`, `GeminiApi__ApiKey`).
+
+Sans `JwtSettings:SecretKey` (32 octets minimum), l'API refuse de démarrer. Sans clé Gemini, elle tourne sans IA et ne consomme aucun quota. Ne jamais écrire une clé dans un fichier versionné : le dépôt GitHub est public.

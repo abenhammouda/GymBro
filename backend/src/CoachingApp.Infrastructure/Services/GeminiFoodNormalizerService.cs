@@ -24,10 +24,14 @@ public class GeminiFoodNormalizerService
     {
         _httpClient = factory.CreateClient();
         _logger = logger;
-        _apiKey = config["GeminiApi:ApiKey"] ?? throw new InvalidOperationException("GeminiApi:ApiKey not configured");
+        // Clé absente (B-002 : user-secrets ou appsettings.Production.json) : le service reste utilisable, sans IA.
+        _apiKey = config["GeminiApi:ApiKey"] ?? string.Empty;
         // Dedicated model for food normalization — cheap & fast (free-tier friendly).
-        _model = config["GeminiApi:FoodModel"] ?? "gemini-2.5-flash";
+        _model = config["GeminiApi:FoodModel"] ?? "gemini-3.5-flash-lite";
     }
+
+    /// <summary>false si GeminiApi:ApiKey est vide : ne pas consommer de quota ni appeler Gemini.</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(_apiKey);
 
     /// <summary>Modèle Gemini utilisé (journalisé dans AiUsageLog).</summary>
     public string Model => _model;
@@ -52,7 +56,7 @@ public class GeminiFoodNormalizerService
             {
                 temperature = 0.1,
                 maxOutputTokens = 512,
-                thinkingConfig = new { thinkingBudget = 0 }
+                thinkingConfig = GeminiThinking.MinimalConfigFor(_model)
             }
         };
 

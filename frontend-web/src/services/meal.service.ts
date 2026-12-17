@@ -33,6 +33,15 @@ export const mealService = {
         await api.delete(`/meals/${mealId}`);
     },
 
+    /**
+     * Vérification gratuite (cache + base CIQUAL, aucun appel IA) : renvoie les aliments inconnus.
+     * Liste vide → le calcul des macros ne consommera pas de quota IA.
+     */
+    checkIngredients: async (names: string[]): Promise<string[]> => {
+        const response = await api.post('/meals/check-ingredients', { names });
+        return response.data.unknown ?? [];
+    },
+
     calculateMacros: async (mealId: number): Promise<Meal> => {
         const response = await api.post(`/meals/${mealId}/calculate-macros`);
         return response.data;

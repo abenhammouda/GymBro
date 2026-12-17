@@ -31,11 +31,12 @@ Modèle d'un besoin :
 - **Description** : nouvel ordre de résolution d'un ingrédient : cache `FoodAliasCache` → CIQUAL → Open Food Facts (recherche plein texte, résultat gardé seulement si le nom correspond bien et que les quatre macros sont présentes et cohérentes) → Gemini sous quota. Un résultat Open Food Facts est mis en cache comme les autres et marqué comme tel (`Source`), et la source est affichée au coach (obligation d'attribution de la licence ODbL). Panne, lenteur ou limite atteinte côté Open Food Facts : on passe à l'étape suivante sans rien mettre en cache négatif. Ne consomme jamais de quota IA.
 
 ## B-002 — Sortir les secrets de `appsettings.json`
-- **Statut** : proposé
+- **Statut** : en cours (code fait le 16/12/2026 ; reste : renouveler les clés, configurer l'hébergeur)
 - **Source** : constat technique — clés Gemini, SendGrid, Pexels, secret JWT et chaînes de connexion en clair dans un fichier suivi par git.
 - **Valeur client** : aucune directe ; évite qu'un tiers consomme les quotas payants ou accède à la base.
 - **Coût de fonctionnement estimé** : nul. Évite un coût non maîtrisé en cas de fuite de clé.
 - **Description** : renouveler toutes les clés, les déplacer en user-secrets (local) et variables d'environnement (hébergeur), retirer le fichier du suivi git.
+- **Constat du 16/12/2026** : Google a désactivé la clé Gemini (« reported as leaked ») ; le dépôt GitHub est public, la clé y était depuis mai.
 
 ## B-003 — Appliquer la limite de clients du palier
 - **Statut** : proposé
