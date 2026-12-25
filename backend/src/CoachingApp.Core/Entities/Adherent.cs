@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CoachingApp.Core.Enums;
 
 namespace CoachingApp.Core.Entities;
@@ -8,7 +9,7 @@ public class Adherent
     public string Name { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string? PhoneNumber { get; set; }
-    public string PasswordHash { get; set; } = string.Empty;
+    [JsonIgnore] public string PasswordHash { get; set; } = string.Empty;
     public string? ProfilePicture { get; set; }
     public DateTime? DateOfBirth { get; set; }
     public string? Gender { get; set; }
@@ -19,8 +20,8 @@ public class Adherent
     public NutritionGoal? NutritionGoal { get; set; }    // déficit / maintien / surplus
     public int? CaloriesDelta { get; set; }              // écart kcal vs maintien (négatif=déficit, positif=surplus)
     public bool IsEmailVerified { get; set; } = false;
-    public string? VerificationCode { get; set; }
-    public DateTime? VerificationCodeExpiry { get; set; }
+    [JsonIgnore] public string? VerificationCode { get; set; }
+    [JsonIgnore] public DateTime? VerificationCodeExpiry { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public bool IsActive { get; set; } = true;
 

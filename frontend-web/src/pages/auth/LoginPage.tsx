@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { Mail, Lock, Dumbbell } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
+import GoogleButton, { AuthDivider, isGoogleSignInEnabled } from '../../components/auth/GoogleButton';
+import type { AuthFlowError } from '../../services/auth.service';
 import './LoginPage.css';
+import '../../components/auth/GoogleAuth.css';
 
 const LoginPage: React.FC = () => {
     const navigate = useNavigate();
-    const { login } = useAuth();
+    const location = useLocation();
+    const { login, loginWithGoogle, registerCoachWithGoogle } = useAuth();
+    // Message laissé par la page « mot de passe oublié » après un changement réussi.
+    const successMessage = (location.state as { message?: string } | null)?.message ?? '';
+    // Connexion Google sans compte : on garde le jeton pour créer le compte en un clic.
+    const [noAccountToken, setNoAccountToken] = useState('');
     const [userType, setUserType] = useState<'Coach' | 'Adherent'>('Coach');
     const [formData, setFormData] = useState({
         emailOrPhone: '',
@@ -23,6 +31,37 @@ const LoginPage: React.FC = () => {
             [e.target.name]: e.target.value,
         });
         setError('');
+    };
+
+    const handleGoogle = async (idToken: string) => {
+        setError('');
+        setNoAccountToken('');
+        setIsLoading(true);
+        try {
+            await loginWithGoogle(idToken);
+            navigate('/dashboard');
+        } catch (err) {
+            const e = err as AuthFlowError;
+            if (e.code === 'no_account') setNoAccountToken(idToken);
+            else setError(e.message || 'Google sign-in failed. Please try again.');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const createWithGoogle = async () => {
+        setError('');
+        setIsLoading(true);
+        try {
+            await registerCoachWithGoogle(noAccountToken);
+            navigate('/dashboard');
+        } catch (err) {
+            // Jeton expiré ou refusé : il faut repasser par le bouton Google.
+            setNoAccountToken('');
+            setError((err as AuthFlowError).message || 'Google sign-up failed. Please try again.');
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -86,7 +125,23 @@ const LoginPage: React.FC = () => {
                     </button>
                 </div>
 
+                {userType === 'Coach' && isGoogleSignInEnabled && (
+                    <div className="login-page__google">
+                        <GoogleButton text="continue_with" onCredential={handleGoogle} />
+                        {noAccountToken && (
+                            <div className="google-auth__notice" role="alert">
+                                <span>No CoachFlow account uses this Google address.</span>
+                                <button type="button" className="google-auth__link-btn" onClick={createWithGoogle} disabled={isLoading}>
+                                    Create my coach account
+                                </button>
+                            </div>
+                        )}
+                        <AuthDivider />
+                    </div>
+                )}
+
                 <form className="login-page__form" onSubmit={handleSubmit}>
+                    {successMessage && <div className="google-auth__success">{successMessage}</div>}
                     {error && <div className="login-page__error">{error}</div>}
 
                     <Input

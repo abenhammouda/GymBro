@@ -1,3 +1,4 @@
+import axios from 'axios';
 import api, { handleApiError } from './api';
 import type {
     LoginRequest,
@@ -10,7 +11,78 @@ import type {
 } from '../types';
 
 
+/** Refus d'un parcours d'auth avec un code stable renvoyé par l'API (« no_account », « account_exists »…). */
+export class AuthFlowError extends Error {
+    code?: string;
+    constructor(message: string, code?: string) {
+        super(message);
+        this.code = code;
+    }
+}
+
+const toFlowError = (error: unknown): AuthFlowError => {
+    const code = axios.isAxiosError(error) ? error.response?.data?.code : undefined;
+    return new AuthFlowError(handleApiError(error), code);
+};
+
+export interface GoogleRegisterCoachData {
+    idToken: string;
+    name: string;
+    phoneNumber?: string;
+    specialization?: string;
+    bio?: string;
+}
+
 class AuthService {
+    private storeSession(data: AuthResponse) {
+        if (!data.accessToken) return;
+        localStorage.setItem('accessToken', data.accessToken);
+        localStorage.setItem('authToken', data.accessToken);
+        localStorage.setItem('refreshToken', data.refreshToken);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        localStorage.setItem('userType', data.userType);
+    }
+
+    /** Connexion Google d'un coach existant (code « no_account » s'il n'a pas de compte). */
+    async googleLogin(idToken: string): Promise<AuthResponse> {
+        try {
+            const response = await api.post<AuthResponse>('/auth/google/login', { idToken });
+            this.storeSession(response.data);
+            return response.data;
+        } catch (error) {
+            throw toFlowError(error);
+        }
+    }
+
+    /** Inscription Google d'un coach : le compte est créé et connecté directement. */
+    async googleRegisterCoach(data: GoogleRegisterCoachData): Promise<AuthResponse> {
+        try {
+            const response = await api.post<AuthResponse>('/auth/google/register/coach', data);
+            this.storeSession(response.data);
+            return response.data;
+        } catch (error) {
+            throw toFlowError(error);
+        }
+    }
+
+    /** Demande un code de réinitialisation (la réponse est la même que le compte existe ou non). */
+    async forgotPassword(email: string): Promise<void> {
+        try {
+            await api.post('/auth/forgot-password', { email });
+        } catch (error) {
+            throw toFlowError(error);
+        }
+    }
+
+    async resetPassword(email: string, code: string, newPassword: string): Promise<string> {
+        try {
+            const response = await api.post<{ message: string }>('/auth/reset-password', { email, code, newPassword });
+            return response.data.message;
+        } catch (error) {
+            throw toFlowError(error);
+        }
+    }
+
     /**
      * Login with email/phone and password
      */

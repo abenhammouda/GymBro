@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using BCrypt.Net;
 using CoachingApp.Core.DTOs;
 using CoachingApp.Core.Entities;
@@ -16,7 +18,14 @@ public class AuthService : IAuthService
     private readonly ITokenService _tokenService;
     private readonly IEmailService _emailService;
     private readonly ISmsService _smsService;
+    private readonly IGoogleTokenValidator _google;
     private readonly ILogger<AuthService> _logger;
+
+    // Mot de passe oublié
+    public const int ResetCodeMinutes = 10;
+    public const int ResetMaxAttempts = 5;
+    public const int ResetResendSeconds = 60;
+    public const int MinPasswordLength = 8;
 
     public AuthService(
         ICoachRepository coachRepository,
@@ -25,6 +34,7 @@ public class AuthService : IAuthService
         ITokenService tokenService,
         IEmailService emailService,
         ISmsService smsService,
+        IGoogleTokenValidator google,
         ILogger<AuthService> logger)
     {
         _coachRepository = coachRepository;
@@ -33,6 +43,7 @@ public class AuthService : IAuthService
         _tokenService = tokenService;
         _emailService = emailService;
         _smsService = smsService;
+        _google = google;
         _logger = logger;
     }
 
@@ -181,7 +192,7 @@ public class AuthService : IAuthService
         if (request.UserType == "Coach")
         {
             var coach = await _coachRepository.GetByEmailOrPhoneAsync(request.EmailOrPhone);
-            if (coach == null || !BCrypt.Net.BCrypt.Verify(request.Password, coach.PasswordHash))
+            if (coach == null || string.IsNullOrEmpty(coach.PasswordHash) || !BCrypt.Net.BCrypt.Verify(request.Password, coach.PasswordHash))
                 throw new UnauthorizedAccessException("Invalid credentials");
 
             // Check if email/phone is verified
@@ -199,7 +210,7 @@ public class AuthService : IAuthService
         else
         {
             var adherent = await _adherentRepository.GetByEmailAsync(request.EmailOrPhone);
-            if (adherent == null || !BCrypt.Net.BCrypt.Verify(request.Password, adherent.PasswordHash))
+            if (adherent == null || string.IsNullOrEmpty(adherent.PasswordHash) || !BCrypt.Net.BCrypt.Verify(request.Password, adherent.PasswordHash))
                 throw new UnauthorizedAccessException("Invalid credentials");
 
             // Check if email is verified
@@ -231,6 +242,179 @@ public class AuthService : IAuthService
         await _context.SaveChangesAsync();
         return true;
     }
+
+    // ───────────── Mot de passe oublié (coach) ─────────────
+
+    public async Task RequestCoachPasswordResetAsync(string email)
+    {
+        email = (email ?? string.Empty).Trim();
+        if (email.Length == 0) return;
+
+        var coach = await _coachRepository.GetByEmailAsync(email);
+        if (coach == null || !coach.IsActive)
+        {
+            _logger.LogInformation("Password reset requested for an unknown or inactive coach address");
+            return; // même réponse côté API : on ne révèle pas si le compte existe
+        }
+
+        var now = DateTime.UtcNow;
+        if (coach.PasswordResetRequestedAt > now.AddSeconds(-ResetResendSeconds))
+            return; // un code vient d'être envoyé : pas de renvoi en rafale
+
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        coach.PasswordResetCodeHash = HashResetCode(coach.CoachId, code);
+        coach.PasswordResetExpiry = now.AddMinutes(ResetCodeMinutes);
+        coach.PasswordResetAttempts = 0;
+        coach.PasswordResetRequestedAt = now;
+        await _coachRepository.UpdateAsync(coach);
+
+        await _emailService.SendPasswordResetEmailAsync(coach.Email, code, coach.Name);
+    }
+
+    public async Task ResetCoachPasswordAsync(ResetPasswordRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < MinPasswordLength)
+            throw new AuthFlowException("weak_password", 400, $"Password must be at least {MinPasswordLength} characters");
+
+        var coach = await _coachRepository.GetByEmailAsync((request.Email ?? string.Empty).Trim());
+        if (coach == null || coach.PasswordResetCodeHash == null || coach.PasswordResetExpiry == null)
+            throw new AuthFlowException("invalid_code", 400, "Invalid or expired code");
+
+        if (coach.PasswordResetExpiry < DateTime.UtcNow)
+        {
+            ClearResetCode(coach);
+            await _coachRepository.UpdateAsync(coach);
+            throw new AuthFlowException("code_expired", 400, "This code has expired. Request a new one.");
+        }
+
+        if (coach.PasswordResetAttempts >= ResetMaxAttempts)
+        {
+            ClearResetCode(coach);
+            await _coachRepository.UpdateAsync(coach);
+            throw new AuthFlowException("too_many_attempts", 400, "Too many attempts. Request a new code.");
+        }
+
+        var expected = Convert.FromHexString(coach.PasswordResetCodeHash);
+        var given = Convert.FromHexString(HashResetCode(coach.CoachId, (request.Code ?? string.Empty).Trim()));
+        if (!CryptographicOperations.FixedTimeEquals(expected, given))
+        {
+            coach.PasswordResetAttempts++;
+            if (coach.PasswordResetAttempts >= ResetMaxAttempts) ClearResetCode(coach);
+            await _coachRepository.UpdateAsync(coach);
+            throw new AuthFlowException("invalid_code", 400, "Invalid or expired code");
+        }
+
+        coach.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, 12);
+        coach.IsEmailVerified = true; // le code reçu par e-mail prouve l'adresse
+        ClearResetCode(coach);
+
+        // Ferme toutes les sessions ouvertes : un voleur de session perd l'accès.
+        var tokens = await _context.RefreshTokens
+            .Where(t => t.UserId == coach.CoachId && t.UserType == Core.Enums.SenderType.Coach && !t.IsRevoked)
+            .ToListAsync();
+        foreach (var t in tokens)
+        {
+            t.IsRevoked = true;
+            t.RevokedAt = DateTime.UtcNow;
+        }
+        await _coachRepository.UpdateAsync(coach);
+    }
+
+    private static void ClearResetCode(Coach coach)
+    {
+        coach.PasswordResetCodeHash = null;
+        coach.PasswordResetExpiry = null;
+        coach.PasswordResetAttempts = 0;
+    }
+
+    private static string HashResetCode(int coachId, string code) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"coach-reset:{coachId}:{code}")));
+
+    // ───────────── Google (coach) ─────────────
+
+    public async Task<AuthResponse> GoogleLoginCoachAsync(string idToken)
+    {
+        var identity = await ValidateGoogleAsync(idToken);
+
+        var coach = await FindCoachForGoogleAsync(identity)
+            ?? throw new AuthFlowException("no_account", 404, "No CoachFlow account uses this Google address");
+
+        if (!coach.IsActive)
+            throw new AuthFlowException("account_disabled", 403, "This account is disabled");
+
+        if (coach.GoogleSubject == null)
+            coach.GoogleSubject = identity.Subject; // premier passage par Google : rattachement
+        else if (coach.GoogleSubject != identity.Subject)
+            throw new AuthFlowException("google_mismatch", 401, "This account is linked to another Google account");
+
+        coach.IsEmailVerified = true;
+        await _coachRepository.UpdateAsync(coach);
+
+        return await GenerateAuthResponseAsync(coach.CoachId, "Coach", coach.Email);
+    }
+
+    public async Task<AuthResponse> GoogleRegisterCoachAsync(GoogleRegisterCoachRequest request)
+    {
+        var identity = await ValidateGoogleAsync(request.IdToken);
+
+        if (await FindCoachForGoogleAsync(identity) != null)
+            throw new AuthFlowException("account_exists", 409, "You already have an account. Sign in instead.");
+
+        var phone = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
+        if (phone != null && await _coachRepository.GetByPhoneAsync(phone) != null)
+            throw new AuthFlowException("phone_exists", 409, "A coach with this phone number already exists");
+
+        var name = string.IsNullOrWhiteSpace(request.Name) ? identity.Name : request.Name.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+            throw new AuthFlowException("name_required", 400, "Name is required");
+
+        var coach = new Coach
+        {
+            Name = name,
+            Email = identity.Email,
+            PhoneNumber = phone,
+            PasswordHash = string.Empty, // pas de mot de passe : connexion Google, ou « mot de passe oublié » pour en définir un
+            Bio = string.IsNullOrWhiteSpace(request.Bio) ? null : request.Bio.Trim(),
+            Specialization = string.IsNullOrWhiteSpace(request.Specialization) ? null : request.Specialization.Trim(),
+            GoogleSubject = identity.Subject,
+            IsEmailVerified = true // vérifiée par Google
+        };
+        await _coachRepository.AddAsync(coach);
+
+        var response = await GenerateAuthResponseAsync(coach.CoachId, "Coach", coach.Email);
+
+        // Le compte existe déjà : un e-mail en échec ne doit pas faire échouer l'inscription.
+        try
+        {
+            await _emailService.SendGoogleWelcomeEmailAsync(identity.Email, coach.Name);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Google welcome email failed for coach {CoachId}", coach.CoachId);
+        }
+
+        return response;
+    }
+
+    private async Task<GoogleIdentity> ValidateGoogleAsync(string idToken)
+    {
+        if (!_google.IsConfigured)
+            throw new AuthFlowException("google_not_configured", 503, "Google sign-in is not available");
+
+        var identity = string.IsNullOrWhiteSpace(idToken) ? null : await _google.ValidateAsync(idToken);
+        if (identity == null)
+            throw new AuthFlowException("invalid_google_token", 401, "Google sign-in failed. Please try again.");
+
+        // Sans adresse vérifiée par Google, on ne rattache ni ne crée rien (sinon prise de compte possible).
+        if (!identity.EmailVerified || string.IsNullOrWhiteSpace(identity.Email))
+            throw new AuthFlowException("email_not_verified", 401, "Your Google address is not verified");
+
+        return identity;
+    }
+
+    private async Task<Coach?> FindCoachForGoogleAsync(GoogleIdentity identity) =>
+        await _coachRepository.FirstOrDefaultAsync(c => c.GoogleSubject == identity.Subject)
+        ?? await _coachRepository.GetByEmailAsync(identity.Email);
 
     private async Task<AuthResponse> GenerateAuthResponseAsync(int userId, string userType, string email)
     {

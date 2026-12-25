@@ -1,18 +1,23 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, Lock, Dumbbell, User, Phone, Calendar, Ruler } from 'lucide-react';
-import authService from '../../services/auth.service';
+import authService, { type AuthFlowError } from '../../services/auth.service';
+import { useAuth } from '../../contexts/AuthContext';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
+import GoogleButton, { AuthDivider, isGoogleSignInEnabled } from '../../components/auth/GoogleButton';
 import type { RegisterCoachRequest, RegisterAdherentRequest } from '../../types';
 import './SignUpPage.css';
+import '../../components/auth/GoogleAuth.css';
 
 type UserRole = 'Coach' | 'Adherent';
 
 const SignUpPage: React.FC = () => {
     const navigate = useNavigate();
+    const { registerCoachWithGoogle } = useAuth();
     const [selectedRole, setSelectedRole] = useState<UserRole>('Coach');
     const [error, setError] = useState('');
+    const [accountExists, setAccountExists] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
 
     // Coach form data
@@ -52,9 +57,28 @@ const SignUpPage: React.FC = () => {
         setError('');
     };
 
+    // Inscription en un clic : le compte est créé dès le retour de Google.
+    const handleGoogleCredential = async (idToken: string) => {
+        if (isLoading) return;
+        setError('');
+        setAccountExists(false);
+        setIsLoading(true);
+        try {
+            await registerCoachWithGoogle(idToken);
+            navigate('/dashboard');
+        } catch (err) {
+            const e = err as AuthFlowError;
+            if (e.code === 'account_exists') setAccountExists(true);
+            else setError(e.message || 'Google sign-up failed. Please try again.');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
+        setAccountExists(false);
         setIsLoading(true);
 
         try {
@@ -121,8 +145,21 @@ const SignUpPage: React.FC = () => {
                     </button>
                 </div>
 
+                {selectedRole === 'Coach' && isGoogleSignInEnabled && (
+                    <div className="signup-page__google">
+                        <GoogleButton text="signup_with" onCredential={handleGoogleCredential} />
+                        <AuthDivider />
+                    </div>
+                )}
+
                 <form className="signup-page__form" onSubmit={handleSubmit}>
                     {error && <div className="signup-page__error">{error}</div>}
+                    {accountExists && (
+                        <div className="google-auth__notice" role="alert">
+                            <span>You already have an account with this Google address.</span>
+                            <Link to="/login">Sign in instead</Link>
+                        </div>
+                    )}
 
                     {selectedRole === 'Coach' ? (
                         <>
@@ -275,6 +312,7 @@ const SignUpPage: React.FC = () => {
                     <Button type="submit" variant="primary" size="lg" fullWidth isLoading={isLoading}>
                         Sign Up
                     </Button>
+
                 </form>
 
                 <div className="signup-page__footer">

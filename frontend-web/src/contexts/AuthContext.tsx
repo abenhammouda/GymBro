@@ -2,12 +2,15 @@ import React, { createContext, useContext, useState, useEffect, type ReactNode }
 import type { User } from '../types';
 import authService from '../services/auth.service';
 import signalRService from '../services/signalr.service';
+import { readGoogleProfile } from '../components/auth/GoogleButton';
 
 interface AuthContextType {
     user: User | null;
     isAuthenticated: boolean;
     isLoading: boolean;
     login: (emailOrPhone: string, password: string, userType?: 'Coach' | 'Adherent') => Promise<void>;
+    loginWithGoogle: (idToken: string) => Promise<void>;
+    registerCoachWithGoogle: (idToken: string) => Promise<void>;
     logout: () => void;
     setUser: (user: User | null) => void;
 }
@@ -49,6 +52,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         }
     };
 
+    const loginWithGoogle = async (idToken: string) => {
+        const response = await authService.googleLogin(idToken);
+        setUser(response.user);
+    };
+
+    // Inscription en un clic : le nom vient de Google (à défaut, le début de l'adresse).
+    const registerCoachWithGoogle = async (idToken: string) => {
+        const profile = readGoogleProfile(idToken);
+        const name = profile?.name || profile?.email.split('@')[0] || '';
+        const response = await authService.googleRegisterCoach({ idToken, name });
+        setUser(response.user);
+    };
+
     const logout = () => {
         // Disconnect SignalR before logging out
         signalRService.disconnect();
@@ -61,6 +77,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         isAuthenticated: !!user,
         isLoading,
         login,
+        loginWithGoogle,
+        registerCoachWithGoogle,
         logout,
         setUser,
     };

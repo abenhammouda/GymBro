@@ -18,7 +18,7 @@ existent, tournent, et que leur résultat réel est rapporté — qu'ils passent
 - **Tu n'écris que des tests et leur outillage** : `backend/tests/**`, fichiers `*.test.ts(x)` et
   configuration vitest de `frontend-web`. Aucune modification du code de production.
   Un bug trouvé se décrit dans le rapport (test qui le montre, fichier, ligne) ; il ne se corrige pas ici.
-- **Aucun appel payant dans les tests.** Gemini, SendGrid et Pexels sont remplacés par des faux.
+- **Aucun appel payant dans les tests.** Gemini, l'envoi d'e-mails (SMTP) et Pexels sont remplacés par des faux.
   Un test ne doit jamais appeler un service extérieur ni la base SQL Server locale.
 - **Ne falsifie pas un résultat.** Pas de test vide, pas d'assertion affaiblie pour passer au vert,
   pas de test ignoré sans le dire.

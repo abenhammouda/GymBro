@@ -111,6 +111,80 @@ public class AuthController : ControllerBase
         }
     }
 
+    // ───────────── Mot de passe oublié (coach) ─────────────
+
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
+    {
+        try
+        {
+            await _authService.RequestCoachPasswordResetAsync(request.Email);
+        }
+        catch (Exception ex)
+        {
+            // Même réponse en cas d'échec d'envoi : on ne révèle rien sur le compte.
+            _logger.LogError(ex, "Error requesting password reset");
+        }
+        return Ok(new { message = "If an account exists for this address, a code has been sent." });
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+    {
+        try
+        {
+            await _authService.ResetCoachPasswordAsync(request);
+            return Ok(new { message = "Your password has been changed. You can now sign in." });
+        }
+        catch (AuthFlowException ex)
+        {
+            return StatusCode(ex.StatusCode, new { code = ex.Code, message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error resetting password");
+            return StatusCode(500, new { message = "An error occurred" });
+        }
+    }
+
+    // ───────────── Google (coach) ─────────────
+
+    [HttpPost("google/login")]
+    public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest request)
+    {
+        try
+        {
+            return Ok(await _authService.GoogleLoginCoachAsync(request.IdToken));
+        }
+        catch (AuthFlowException ex)
+        {
+            return StatusCode(ex.StatusCode, new { code = ex.Code, message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error during Google login");
+            return StatusCode(500, new { message = "An error occurred during login" });
+        }
+    }
+
+    [HttpPost("google/register/coach")]
+    public async Task<IActionResult> GoogleRegisterCoach([FromBody] GoogleRegisterCoachRequest request)
+    {
+        try
+        {
+            return Ok(await _authService.GoogleRegisterCoachAsync(request));
+        }
+        catch (AuthFlowException ex)
+        {
+            return StatusCode(ex.StatusCode, new { code = ex.Code, message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error during Google registration");
+            return StatusCode(500, new { message = "An error occurred during registration" });
+        }
+    }
+
     [HttpPost("refresh-token")]
     public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequest request)
     {

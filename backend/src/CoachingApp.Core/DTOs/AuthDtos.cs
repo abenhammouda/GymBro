@@ -53,3 +53,31 @@ public class SendVerificationCodeRequest
     public string EmailOrPhone { get; set; } = string.Empty;
     public string UserType { get; set; } = "Coach";
 }
+
+public class ForgotPasswordRequest
+{
+    public string Email { get; set; } = string.Empty;
+}
+
+public class ResetPasswordRequest
+{
+    public string Email { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public string NewPassword { get; set; } = string.Empty;
+}
+
+/// <summary>Jeton d'identité (ID token) renvoyé par le bouton Google du site.</summary>
+public class GoogleLoginRequest
+{
+    public string IdToken { get; set; } = string.Empty;
+}
+
+/// <summary>Inscription coach avec Google : l'e-mail vient du jeton Google, pas du formulaire.</summary>
+public class GoogleRegisterCoachRequest
+{
+    public string IdToken { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? PhoneNumber { get; set; }
+    public string? Bio { get; set; }
+    public string? Specialization { get; set; }
+}

@@ -394,6 +394,14 @@ public class CoachingDbContext : DbContext
             .Property(ssi => ssi.Quantity)
             .HasPrecision(10, 3);
 
+        // Un compte Google ne peut être rattaché qu'à un seul coach.
+        modelBuilder.Entity<Coach>().Property(c => c.GoogleSubject).HasMaxLength(255);
+        modelBuilder.Entity<Coach>().Property(c => c.PasswordResetCodeHash).HasMaxLength(64);
+        modelBuilder.Entity<Coach>()
+            .HasIndex(c => c.GoogleSubject)
+            .IsUnique()
+            .HasFilter("[GoogleSubject] IS NOT NULL");
+
         modelBuilder.Entity<AiUsageLog>(entity =>
         {
             entity.HasKey(l => l.AiUsageLogId);

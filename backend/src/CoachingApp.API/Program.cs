@@ -70,7 +70,12 @@ builder.Services.AddAuthorization();
 
 // Register Services
 builder.Services.AddScoped<ITokenService, TokenService>();
-builder.Services.AddScoped<IEmailService, EmailService>();
+// En développement sans réglages SMTP, les codes (vérification, mot de passe oublié) sont écrits dans la sortie au lieu d'être envoyés.
+if (builder.Environment.IsDevelopment() && !EmailService.IsConfigured(builder.Configuration))
+    builder.Services.AddScoped<IEmailService, DevLogEmailService>();
+else
+    builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
 builder.Services.AddScoped<ISmsService, SmsService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IMessageService, MessageService>();
