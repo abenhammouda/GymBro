@@ -6,7 +6,6 @@ import MainLayout from '../components/layout/MainLayout';
 import Card, { CardHeader, CardBody } from '../components/ui/Card';
 import ClientListWidget, { type DashboardClient } from '../components/dashboard/ClientListWidget';
 import SessionsBarChart, { type WeekSessionStats } from '../components/dashboard/SessionsBarChart';
-import ChatPopup from '../components/ChatPopup';
 import { clientService, type ClientSummary } from '../services/client.service';
 import { scheduledWorkoutSessionService } from '../services/scheduledWorkoutSession.service';
 import type { ScheduledWorkoutSession } from '../types';
@@ -172,8 +171,6 @@ const DashboardPage: React.FC = () => {
                 )}
             </div>
 
-            {/* Chat Popup */}
-            <ChatPopup />
         </MainLayout>
     );
 };

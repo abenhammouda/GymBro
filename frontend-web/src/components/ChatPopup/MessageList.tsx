@@ -1,29 +1,22 @@
 import React, { useEffect, useRef } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import MessageInput from './MessageInput';
-import authService from '../../services/auth.service';
 import type { Message } from '../../types';
 import './MessageList.css';
 
 interface MessageListProps {
     messages: Message[];
-    conversationId: number;
-    onSendMessage: (messageText: string) => void;
+    canWrite: boolean;
+    onSendMessage: (messageText: string) => Promise<boolean>;
     onBack: () => void;
 }
 
-const MessageList: React.FC<MessageListProps> = ({ messages, conversationId, onSendMessage, onBack }) => {
+const MessageList: React.FC<MessageListProps> = ({ messages, canWrite, onSendMessage, onBack }) => {
     const messagesEndRef = useRef<HTMLDivElement>(null);
-    const currentUser = authService.getCurrentUser();
-    const userType = localStorage.getItem('userType') as 'Coach' | 'Adherent' | null;
 
     useEffect(() => {
-        scrollToBottom();
-    }, [messages]);
-
-    const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    };
+    }, [messages]);
 
     const formatTime = (dateString: string) => {
         const date = new Date(dateString);
@@ -54,28 +47,7 @@ const MessageList: React.FC<MessageListProps> = ({ messages, conversationId, onS
         return currentDate !== previousDate;
     };
 
-    const isOwnMessage = (message: Message) => {
-        if (!currentUser) {
-            console.warn('No current user found');
-            return false;
-        }
-
-        // Get the correct ID based on user type (coachId or adherentId)
-        const currentUserId = userType === 'Coach' ? currentUser.coachId : currentUser.adherentId;
-
-        if (!currentUserId) {
-            console.warn('Could not determine current user ID', { currentUser, userType });
-            return false;
-        }
-
-        // Convert both to numbers for comparison
-        const messageSenderId = Number(message.senderId);
-        const userId = Number(currentUserId);
-        const senderTypeMatch = message.senderType === userType;
-        const senderIdMatch = messageSenderId === userId;
-
-        return senderIdMatch && senderTypeMatch;
-    };
+    const isOwnMessage = (message: Message) => message.senderType === 'Coach';
 
     return (
         <div className="message-list">
@@ -124,7 +96,9 @@ const MessageList: React.FC<MessageListProps> = ({ messages, conversationId, onS
             </div>
 
             {/* Input */}
-            <MessageInput onSendMessage={onSendMessage} conversationId={conversationId} />
+            {canWrite
+                ? <MessageInput onSendMessage={onSendMessage} />
+                : <p className="message-list__closed">Suivi terminé : vous ne pouvez plus vous écrire.</p>}
         </div>
     );
 };

@@ -1,12 +1,15 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { homePath } from '../services/session';
+import ChatPopup from './ChatPopup';
 
 interface ProtectedRouteProps {
     children: React.ReactElement;
+    role?: 'Coach' | 'Adherent';
 }
 
-const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, role = 'Coach' }) => {
     const { isAuthenticated, isLoading } = useAuth();
 
     if (isLoading) {
@@ -26,7 +29,12 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
         return <Navigate to="/login" replace />;
     }
 
-    return children;
+    // Confort d'affichage seulement : les droits sont vérifiés par l'API.
+    if ((homePath() === '/espace') !== (role === 'Adherent')) {
+        return <Navigate to={homePath()} replace />;
+    }
+
+    return role === 'Coach' ? <>{children}<ChatPopup /></> : children;
 };
 
 export default ProtectedRoute;

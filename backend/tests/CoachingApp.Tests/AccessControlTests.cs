@@ -56,6 +56,7 @@ public class AccessControlTests
         ["Messages.SendMessage"] = new(_ => "POST /api/messages",
             h => Json(new { conversationId = h.Conversation, messageText = "Salut" }), AdherentToo: true),
         ["Messages.MarkAsRead"] = new(h => $"PUT /api/messages/{h.Message}/read", AdherentToo: true),
+        ["Messages.MarkConversationAsRead"] = new(h => $"PUT /api/messages/conversation/{h.Conversation}/read", AdherentToo: true),
         ["Messages.GetOrCreateConversation"] = new(_ => "POST /api/messages/conversation",
             _ => Json(new { coachId = ApiTestHost.CoachId, adherentId = ApiTestHost.AdherentId }), AdherentToo: true),
 
@@ -79,6 +80,15 @@ public class AccessControlTests
         ["ScheduledMeals.CreateOverride"] = new(h => $"POST /api/scheduledmeals/{h.ScheduledMeal}/override",
             h => Json(new { actionType = "Replace", replacementMealId = h.Meal })),
         ["ScheduledMeals.DeleteOverride"] = new(h => $"DELETE /api/scheduledmeals/{h.ScheduledMeal}/override"),
+
+        ["MySpace.GetSession"] = new(h => $"GET /api/my/sessions/{h.ScheduledWorkout}", AdherentToo: true, CoachToo: false),
+        ["MySpace.FinishSession"] = new(h => $"POST /api/my/sessions/{h.ScheduledWorkout}/finish",
+            _ => Json(new { durationMinutes = 40 }), AdherentToo: true, CoachToo: false),
+        // 404 : la séance de test n'est pas terminée ; le cas normal est dans MySpaceTests.
+        ["MySpace.SetFeedback"] = new(h => $"PUT /api/my/sessions/{h.ScheduledWorkout}/feedback",
+            _ => Json(new { effort = "Ok" }), AdherentToo: true, CoachToo: false, Success: 404),
+        ["MySpace.SetMealEaten"] = new(h => $"PUT /api/my/meals/{h.ScheduledMeal}/eaten",
+            _ => Json(new { eaten = true }), AdherentToo: true, CoachToo: false),
 
         ["Programs.GetProgram"] = new(h => $"GET /api/programs/{h.Program}"),
         ["Programs.UpdateProgram"] = new(h => $"PUT /api/programs/{h.Program}", _ => Form(("Name", "P"), ("Status", "Draft"), ("Duration", "4"))),
@@ -152,6 +162,10 @@ public class AccessControlTests
     /// <summary>Protégées par le secret du lien, testées dans InvitationTests ; accepter demande un compte adhérent.</summary>
     private static readonly string[] ByInvitationLink = ["Invitations.GetByToken", "Invitations.Decline", "Invitations.Accept"];
 
+    /// <summary>Sans numéro dans l'adresse : l'adhérent n'y voit que lui. Testée dans MySpaceTests.</summary>
+    private static readonly string[] OwnSpace = ["MySpace.GetWeek", "MySpace.GetCoach", "MySpace.GetMessages",
+        "MySpace.SendMessage", "MySpace.MarkMessagesAsRead", "MySpace.GetUnreadCount"];
+
     public static TheoryData<string> RouteNames => new(Routes.Keys);
 
     private static async Task<int> Call(ApiTestHost h, Who who, Route r)
@@ -209,7 +223,7 @@ public class AccessControlTests
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(m => m.GetCustomAttributes<HttpMethodAttribute>().Any())
                 .Select(m => $"{t.Name[..^"Controller".Length]}.{m.Name}"));
-        Assert.Equal(Routes.Keys.Concat(CoachOnly.Keys).Concat(SignedIn.Keys).Concat(ByInvitationLink).Order(), actual.Order());
+        Assert.Equal(Routes.Keys.Concat(CoachOnly.Keys).Concat(SignedIn.Keys).Concat(ByInvitationLink).Concat(OwnSpace).Order(), actual.Order());
     }
 
     [Fact]
@@ -324,6 +338,25 @@ public class AccessControlTests
         Assert.Equal(["UserTyping", "ReceiveMessage", "MessageRead"], await adherent.ReceivedAsync(h.Conversation));
         Assert.DoesNotContain(otherCoach.All.Concat(otherAdherent.All), e => e != "Error");
         h.WithDb(db => Assert.DoesNotContain(db.Messages.AsNoTracking(), m => m.MessageText == "intrus"));
+    }
+
+    [Fact]
+    public async Task Message_sent_through_the_site_arrives_live_even_when_the_conversation_is_closed()
+    {
+        await using var h = await ApiTestHost.StartAsync();
+        await using var coach = await HubClient.ConnectAsync(h, Who.Coach);
+        await using var phone = await HubClient.ConnectAsync(h, Who.Adherent);
+        await using var otherCoach = await HubClient.ConnectAsync(h, Who.OtherCoach);
+        await using var otherAdherent = await HubClient.ConnectAsync(h, Who.OtherAdherent);
+
+        Assert.Equal(200, (await h.SendAsync(Who.Adherent, "POST", "/api/my/messages", Json(new { text = "Bonjour" }))).Status);
+        Assert.Equal(204, (await h.SendAsync(Who.Coach, "PUT", $"/api/messages/conversation/{h.Conversation}/read")).Status);
+        Assert.Equal(204, (await h.SendAsync(Who.Coach, "PUT", $"/api/messages/conversation/{h.Conversation}/read")).Status); // rien de neuf : pas d'événement
+
+        foreach (var member in new[] { coach, phone })
+            Assert.Equal(["ReceiveMessage", "ConversationRead"], await member.ReceivedAsync(h.Conversation));
+        foreach (var outsider in new[] { otherCoach, otherAdherent })
+            Assert.Empty(await outsider.ReceivedAsync(h.Conversation));
     }
 
     /// <summary>Client SignalR minimal (protocole JSON sur WebSocket), pour ne pas ajouter de dépendance.</summary>

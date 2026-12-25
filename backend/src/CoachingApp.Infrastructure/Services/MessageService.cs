@@ -1,6 +1,9 @@
+using CoachingApp.Core.DTOs;
 using CoachingApp.Core.Entities;
 using CoachingApp.Core.Enums;
 using CoachingApp.Core.Interfaces;
+using CoachingApp.Infrastructure.Hubs;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 
 namespace CoachingApp.Infrastructure.Services;
@@ -9,17 +12,28 @@ public class MessageService : IMessageService
 {
     private readonly IMessageRepository _messageRepository;
     private readonly IConversationRepository _conversationRepository;
+    private readonly IHubContext<MessageHub> _hub;
     private readonly ILogger<MessageService> _logger;
 
     public MessageService(
         IMessageRepository messageRepository,
         IConversationRepository conversationRepository,
+        IHubContext<MessageHub> hub,
         ILogger<MessageService> logger)
     {
         _messageRepository = messageRepository;
         _conversationRepository = conversationRepository;
+        _hub = hub;
         _logger = logger;
     }
+
+    /// <summary>
+    /// Prévient les deux personnes de la conversation, sur tous leurs écrans ouverts. Fait ici et non dans le hub :
+    /// un message envoyé par l'API (site, mobile) arrive ainsi en direct lui aussi.
+    /// </summary>
+    private Task NotifyAsync(CoachClient relation, string eventName, object data)
+        => _hub.Clients.Groups(MessageHub.UserGroup(SenderType.Coach, relation.CoachId), MessageHub.UserGroup(SenderType.Adherent, relation.AdherentId))
+            .SendAsync(eventName, data);
 
     public async Task<Message> SendMessageAsync(int senderId, SenderType senderType, int conversationId, string messageText)
     {
@@ -43,6 +57,10 @@ public class MessageService : IMessageService
         if (!hasAccess)
             throw new UnauthorizedAccessException("You don't have access to this conversation");
 
+        // On ne s'écrit que pendant le suivi (B-012), pause comprise.
+        if (!InvitationService.IsOngoing(conversation.CoachClient.Status))
+            throw new UnauthorizedAccessException("Ce suivi est terminé : vous ne pouvez plus vous écrire.");
+
         // Create message
         var message = new Message
         {
@@ -56,6 +74,8 @@ public class MessageService : IMessageService
 
         var savedMessage = await _messageRepository.AddAsync(message);
         await _conversationRepository.UpdateLastMessageTimeAsync(conversationId);
+
+        await NotifyAsync(conversation.CoachClient, "ReceiveMessage", MessageResponse.From(savedMessage));
 
         _logger.LogInformation($"Message sent by {senderType} {senderId} in conversation {conversationId}");
 
@@ -105,7 +125,7 @@ public class MessageService : IMessageService
         return await _messageRepository.GetMessagesByConversationIdAsync(conversationId);
     }
 
-    public async Task<int> MarkAsReadAsync(int messageId, int userId, SenderType userType)
+    public async Task MarkAsReadAsync(int messageId, int userId, SenderType userType)
     {
         var message = await _messageRepository.GetMessageByIdAsync(messageId);
         if (message == null)
@@ -124,15 +144,23 @@ public class MessageService : IMessageService
         if (message.SenderId != userId || message.SenderType != userType)
         {
             await _messageRepository.MarkAsReadAsync(messageId);
+            await NotifyAsync(conversation.CoachClient, "MessageRead", new { messageId });
         }
-
-        return message.ConversationId;
     }
 
-    public async Task<int> GetUnreadCountAsync(int userId, SenderType userType)
+    public async Task MarkConversationAsReadAsync(int conversationId, int userId, SenderType userType)
     {
-        return await _messageRepository.GetUnreadCountAsync(userId, userType);
+        var conversation = await _conversationRepository.GetConversationByIdAsync(conversationId)
+            ?? throw new InvalidOperationException("Conversation not found");
+        if ((userType == SenderType.Coach ? conversation.CoachClient.CoachId : conversation.CoachClient.AdherentId) != userId)
+            throw new UnauthorizedAccessException("You don't have access to this conversation");
+
+        if (await _messageRepository.MarkConversationAsReadAsync(conversationId, userType) > 0)
+            await NotifyAsync(conversation.CoachClient, "ConversationRead", new { conversationId, reader = userType.ToString() });
     }
+
+    public Task<Dictionary<int, int>> GetUnreadByConversationAsync(int userId, SenderType userType)
+        => _messageRepository.GetUnreadByConversationAsync(userId, userType);
 
     public async Task<Conversation> GetOrCreateConversationAsync(int coachId, int adherentId)
     {

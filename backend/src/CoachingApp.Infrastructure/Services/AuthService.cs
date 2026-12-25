@@ -347,6 +347,8 @@ public class AuthService : IAuthService
         else if (coach.GoogleSubject != identity.Subject)
             throw new AuthFlowException("google_mismatch", 401, "This account is linked to another Google account");
 
+        // Adresse jamais confirmée : le mot de passe a pu être choisi par quelqu'un d'autre, avant le vrai propriétaire.
+        if (!coach.IsEmailVerified) coach.PasswordHash = string.Empty;
         coach.IsEmailVerified = true;
         await _coachRepository.UpdateAsync(coach);
 
@@ -395,6 +397,65 @@ public class AuthService : IAuthService
 
         return response;
     }
+
+    // ───────────── Google (adhérent) : mêmes règles que pour le coach ─────────────
+
+    public async Task<AuthResponse> GoogleLoginAdherentAsync(string idToken)
+    {
+        var identity = await ValidateGoogleAsync(idToken);
+
+        var adherent = await FindAdherentForGoogleAsync(identity)
+            ?? throw new AuthFlowException("no_account", 404, "No CoachFlow account uses this Google address");
+
+        if (!adherent.IsActive)
+            throw new AuthFlowException("account_disabled", 403, "This account is disabled");
+        if (adherent.GoogleSubject != null && adherent.GoogleSubject != identity.Subject)
+            throw new AuthFlowException("google_mismatch", 401, "This account is linked to another Google account");
+
+        adherent.GoogleSubject = identity.Subject;
+        if (!adherent.IsEmailVerified) adherent.PasswordHash = string.Empty; // même raison que pour le coach
+        adherent.IsEmailVerified = true;
+        await _adherentRepository.UpdateAsync(adherent);
+
+        return await GenerateAuthResponseAsync(adherent.AdherentId, "Adherent", adherent.Email);
+    }
+
+    public async Task<AuthResponse> GoogleRegisterAdherentAsync(GoogleRegisterAdherentRequest request)
+    {
+        var identity = await ValidateGoogleAsync(request.IdToken);
+
+        if (await FindAdherentForGoogleAsync(identity) != null)
+            throw new AuthFlowException("account_exists", 409, "You already have an account. Sign in instead.");
+
+        var name = !string.IsNullOrWhiteSpace(request.Name) ? request.Name.Trim()
+            : !string.IsNullOrWhiteSpace(identity.Name) ? identity.Name : identity.Email.Split('@')[0];
+        var adherent = new Adherent
+        {
+            Name = name,
+            Email = identity.Email,
+            PasswordHash = string.Empty,
+            GoogleSubject = identity.Subject,
+            IsEmailVerified = true
+        };
+        await _adherentRepository.AddAsync(adherent);
+        var response = await GenerateAuthResponseAsync(adherent.AdherentId, "Adherent", adherent.Email);
+
+        // Le compte existe déjà : un e-mail en échec ne doit pas faire échouer l'inscription.
+        try
+        {
+            await _emailService.SendWelcomeEmailAsync(adherent.Email, adherent.Name);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Welcome email failed for adherent {AdherentId}", adherent.AdherentId);
+        }
+
+        return response;
+    }
+
+    private async Task<Adherent?> FindAdherentForGoogleAsync(GoogleIdentity identity) =>
+        await _adherentRepository.FirstOrDefaultAsync(a => a.GoogleSubject == identity.Subject)
+        ?? await _adherentRepository.GetByEmailAsync(identity.Email);
 
     private async Task<GoogleIdentity> ValidateGoogleAsync(string idToken)
     {

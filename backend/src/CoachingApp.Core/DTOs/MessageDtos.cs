@@ -1,3 +1,5 @@
+using CoachingApp.Core.Entities;
+
 namespace CoachingApp.Core.DTOs;
 
 public class SendMessageRequest
@@ -22,5 +24,20 @@ public class MessageResponse
     public bool IsRead { get; set; }
     public DateTime SentAt { get; set; }
     public DateTime? ReadAt { get; set; }
+
+    public static MessageResponse From(Message m) => new()
+    {
+        MessageId = m.MessageId,
+        ConversationId = m.ConversationId,
+        SenderId = m.SenderId,
+        SenderType = m.SenderType.ToString(),
+        MessageText = m.MessageText,
+        IsRead = m.IsRead,
+        SentAt = Utc(m.SentAt),
+        ReadAt = m.ReadAt is { } read ? Utc(read) : null
+    };
+
+    /// <summary>La base ne garde pas le fuseau : sans cette précision, le navigateur afficherait l'heure UTC.</summary>
+    public static DateTime Utc(DateTime date) => DateTime.SpecifyKind(date, DateTimeKind.Utc);
 }
 

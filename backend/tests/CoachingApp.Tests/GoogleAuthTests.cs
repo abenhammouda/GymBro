@@ -142,4 +142,46 @@ public class GoogleAuthTests : IDisposable
         Assert.DoesNotContain("PasswordReset", json);
         Assert.DoesNotContain("VerificationCode", json);
     }
+
+    // ───────────── Adhérents ─────────────
+
+    [Fact]
+    public async Task Adherent_s_inscrit_puis_se_connecte_avec_Google()
+    {
+        var none = await Assert.ThrowsAsync<AuthFlowException>(() => Auth().GoogleLoginAdherentAsync("sami"));
+        Assert.Equal("no_account", none.Code);
+
+        var r = await Auth().GoogleRegisterAdherentAsync(new GoogleRegisterAdherentRequest { IdToken = "sami" });
+        Assert.Equal("Adherent", r.UserType);
+        var adherent = Assert.Single(_t.Db.Adherents.Where(a => a.Email == "sami@gmail.com"));
+        Assert.Equal(("Sami Ben Ali", "g-sami", true, ""), (adherent.Name, adherent.GoogleSubject, adherent.IsEmailVerified, adherent.PasswordHash));
+        Assert.Empty(_t.Db.Coaches.Where(c => c.Email == "sami@gmail.com")); // comptes séparés
+
+        Assert.Equal("Adherent", (await Auth().GoogleLoginAdherentAsync("sami")).UserType);
+        var again = await Assert.ThrowsAsync<AuthFlowException>(() => Auth().GoogleRegisterAdherentAsync(new GoogleRegisterAdherentRequest { IdToken = "sami" }));
+        Assert.Equal("account_exists", again.Code);
+    }
+
+    [Fact]
+    public async Task Adherent_deja_lie_a_un_autre_compte_Google_est_refuse()
+    {
+        _t.Db.Adherents.Add(new Adherent { Name = "S", Email = "sami@gmail.com", PasswordHash = "x", GoogleSubject = "g-autre", IsEmailVerified = true });
+        _t.Db.SaveChanges();
+        Assert.Equal("google_mismatch", (await Assert.ThrowsAsync<AuthFlowException>(() => Auth().GoogleLoginAdherentAsync("sami"))).Code);
+    }
+
+    /// <summary>Quelqu'un inscrit l'adresse d'un autre sans pouvoir la confirmer : son mot de passe ne doit pas survivre.</summary>
+    [Theory]
+    [InlineData(false, "")]
+    [InlineData(true, "x")]
+    public async Task Rattachement_efface_le_mot_de_passe_d_une_adresse_jamais_confirmee(bool verified, string expected)
+    {
+        _t.Db.Adherents.Add(new Adherent { Name = "S", Email = "sami@gmail.com", PasswordHash = "x", IsEmailVerified = verified });
+        _t.Db.Coaches.Add(new Coach { Name = "S", Email = "sami@gmail.com", PasswordHash = "x", IsEmailVerified = verified });
+        _t.Db.SaveChanges();
+        await Auth().GoogleLoginAdherentAsync("sami");
+        await Auth().GoogleLoginCoachAsync("sami");
+        Assert.Equal(expected, _t.Db.Adherents.Single(a => a.Email == "sami@gmail.com").PasswordHash);
+        Assert.Equal(expected, _t.Db.Coaches.Single(c => c.Email == "sami@gmail.com").PasswordHash);
+    }
 }

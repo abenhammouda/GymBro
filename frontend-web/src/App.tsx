@@ -15,6 +15,12 @@ import WorkoutSessionsPage from './pages/WorkoutSessionsPage';
 import CalendarPage from './pages/CalendarPage';
 import MealsPage from './pages/MealsPage';
 import SupplementsPage from './pages/SupplementsPage';
+import HomePage from './pages/adherent/HomePage';
+import ProgramPage from './pages/adherent/ProgramPage';
+import SessionPage from './pages/adherent/SessionPage';
+import MyMealsPage from './pages/adherent/MyMealsPage';
+import MessagesPage from './pages/adherent/MessagesPage';
+import MyCoachPage from './pages/adherent/MyCoachPage';
 import './App.css';
 
 
@@ -97,6 +103,14 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
+            {/* Espace de l'adhérent (B-012) */}
+            <Route path="/espace" element={<ProtectedRoute role="Adherent"><HomePage /></ProtectedRoute>} />
+            <Route path="/espace/programme" element={<ProtectedRoute role="Adherent"><ProgramPage /></ProtectedRoute>} />
+            <Route path="/espace/seance/:id" element={<ProtectedRoute role="Adherent"><SessionPage /></ProtectedRoute>} />
+            <Route path="/espace/repas" element={<ProtectedRoute role="Adherent"><MyMealsPage /></ProtectedRoute>} />
+            <Route path="/espace/messages" element={<ProtectedRoute role="Adherent"><MessagesPage /></ProtectedRoute>} />
+            <Route path="/espace/coach" element={<ProtectedRoute role="Adherent"><MyCoachPage /></ProtectedRoute>} />
 
             {/* Default redirect */}
             <Route path="/" element={<Navigate to="/dashboard" replace />} />

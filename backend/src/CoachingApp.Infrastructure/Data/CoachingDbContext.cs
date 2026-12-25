@@ -14,6 +14,7 @@ public class CoachingDbContext : DbContext
     public DbSet<Adherent> Adherents { get; set; }
     public DbSet<CoachClient> CoachClients { get; set; }
     public DbSet<Invitation> Invitations { get; set; }
+    public DbSet<ExerciseSetLog> ExerciseSetLogs { get; set; }
 
     // Payment System
     public DbSet<SubscriptionTier> SubscriptionTiers { get; set; }
@@ -409,6 +410,22 @@ public class CoachingDbContext : DbContext
             .IsUnique()
             .HasDatabaseName("UX_CoachClients_OneOngoingCoach")
             .HasFilter("[Status] IN (0, 1)");
+
+        // B-012 : retour de l'adhérent sur ses séances, et connexion Google des adhérents.
+        modelBuilder.Entity<ScheduledWorkoutSession>().Property(s => s.Effort).HasMaxLength(10);
+        modelBuilder.Entity<ScheduledWorkoutSession>().Property(s => s.AdherentNote).HasMaxLength(500);
+        modelBuilder.Entity<ExerciseSetLog>(entity =>
+        {
+            entity.Property(l => l.ExerciseName).HasMaxLength(200);
+            entity.Property(l => l.WeightKg).HasColumnType("decimal(6,2)");
+            entity.HasOne(l => l.ScheduledWorkoutSession).WithMany(s => s.SetLogs)
+                .HasForeignKey(l => l.ScheduledWorkoutSessionId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<Adherent>().Property(a => a.GoogleSubject).HasMaxLength(255);
+        modelBuilder.Entity<Adherent>()
+            .HasIndex(a => a.GoogleSubject)
+            .IsUnique()
+            .HasFilter("[GoogleSubject] IS NOT NULL");
 
         modelBuilder.Entity<Invitation>(entity =>
         {

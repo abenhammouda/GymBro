@@ -23,23 +23,21 @@ public class MessageRepository : IMessageRepository
             .ToListAsync();
     }
 
-    public async Task<int> GetUnreadCountAsync(int userId, Core.Enums.SenderType userType)
-    {
-        // Get conversations for this user
-        var conversations = await _context.Conversations
-            .Include(c => c.CoachClient)
-            .Where(c => userType == Core.Enums.SenderType.Coach 
-                ? c.CoachClient.CoachId == userId 
-                : c.CoachClient.AdherentId == userId)
-            .Select(c => c.ConversationId)
-            .ToListAsync();
+    public Task<Dictionary<int, int>> GetUnreadByConversationAsync(int userId, Core.Enums.SenderType userType)
+        // Le type de l'expéditeur suffit : un coach et un adhérent peuvent porter le même numéro.
+        => _context.Messages
+            .Where(m => !m.IsRead && m.SenderType != userType && (userType == Core.Enums.SenderType.Coach
+                ? m.Conversation.CoachClient.CoachId == userId
+                : m.Conversation.CoachClient.AdherentId == userId))
+            .GroupBy(m => m.ConversationId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count);
 
-        // Count unread messages in these conversations where the user is NOT the sender
-        return await _context.Messages
-            .Where(m => conversations.Contains(m.ConversationId) 
-                && !m.IsRead 
-                && !(m.SenderId == userId && m.SenderType == userType))
-            .CountAsync();
+    public Task<int> MarkConversationAsReadAsync(int conversationId, Core.Enums.SenderType reader)
+    {
+        var now = DateTime.UtcNow;
+        return _context.Messages.Where(m => m.ConversationId == conversationId && !m.IsRead && m.SenderType != reader)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsRead, true).SetProperty(m => m.ReadAt, now));
     }
 
     public async Task<Message> AddAsync(Message message)

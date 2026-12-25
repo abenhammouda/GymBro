@@ -1,6 +1,7 @@
 import React from 'react';
 import Modal from './ui/Modal';
 import type { ExerciseTemplate } from '../types';
+import { getYouTubeEmbedUrl } from '../utils/video';
 import './ExerciseViewerModal.css';
 
 interface ExerciseViewerModalProps {
@@ -11,20 +12,6 @@ interface ExerciseViewerModalProps {
 
 const ExerciseViewerModal: React.FC<ExerciseViewerModalProps> = ({ isOpen, onClose, exercise }) => {
     if (!exercise) return null;
-
-    const getYouTubeEmbedUrl = (url: string): string | null => {
-        if (!url) return null;
-
-        // Extract video ID from various YouTube URL formats including Shorts
-        const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/)([^#&?]*).*/;
-        const match = url.match(regExp);
-
-        if (match && match[2].length === 11) {
-            return `https://www.youtube.com/embed/${match[2]}`;
-        }
-
-        return null;
-    };
 
     const embedUrl = exercise.videoUrl ? getYouTubeEmbedUrl(exercise.videoUrl) : null;
 

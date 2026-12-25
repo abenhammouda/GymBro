@@ -1,58 +1,29 @@
 import React, { useState } from 'react';
 import { Send } from 'lucide-react';
-import signalRService from '../../services/signalr.service';
 import './MessageInput.css';
 
 interface MessageInputProps {
-    onSendMessage: (messageText: string) => void;
-    conversationId: number;
+    onSendMessage: (messageText: string) => Promise<boolean>;
 }
 
-const MessageInput: React.FC<MessageInputProps> = ({ onSendMessage, conversationId }) => {
+const MessageInput: React.FC<MessageInputProps> = ({ onSendMessage }) => {
     const [messageText, setMessageText] = useState('');
-    const [isTyping, setIsTyping] = useState(false);
-    const typingTimeoutRef = React.useRef<number | null>(null);
+    const [isSending, setIsSending] = useState(false);
 
-    const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        setMessageText(e.target.value);
-
-        // Trigger typing indicator
-        if (!isTyping) {
-            setIsTyping(true);
-            signalRService.userTyping(conversationId);
-        }
-
-        // Clear previous timeout
-        if (typingTimeoutRef.current) {
-            clearTimeout(typingTimeoutRef.current);
-        }
-
-        // Set new timeout to stop typing indicator
-        typingTimeoutRef.current = setTimeout(() => {
-            setIsTyping(false);
-        }, 1000);
-    };
-
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
         const trimmedText = messageText.trim();
-        if (!trimmedText) return;
+        if (!trimmedText || isSending) return;
 
-        onSendMessage(trimmedText);
-        setMessageText('');
-        setIsTyping(false);
-
-        if (typingTimeoutRef.current) {
-            clearTimeout(typingTimeoutRef.current);
-        }
+        setIsSending(true);
+        // Texte modifié pendant l'envoi : on ne l'efface pas.
+        if (await onSendMessage(trimmedText)) setMessageText(current => (current === messageText ? '' : current));
+        setIsSending(false);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            handleSubmit(e);
-        }
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) handleSubmit(e);
     };
 
     return (
@@ -60,8 +31,9 @@ const MessageInput: React.FC<MessageInputProps> = ({ onSendMessage, conversation
             <textarea
                 className="message-input__textarea"
                 placeholder="Type a message..."
+                aria-label="Message"
                 value={messageText}
-                onChange={handleInputChange}
+                onChange={e => setMessageText(e.target.value)}
                 onKeyDown={handleKeyDown}
                 rows={1}
                 maxLength={5000}
@@ -69,7 +41,8 @@ const MessageInput: React.FC<MessageInputProps> = ({ onSendMessage, conversation
             <button
                 type="submit"
                 className="message-input__send-btn"
-                disabled={!messageText.trim()}
+                aria-label="Envoyer"
+                disabled={!messageText.trim() || isSending}
             >
                 <Send size={20} />
             </button>

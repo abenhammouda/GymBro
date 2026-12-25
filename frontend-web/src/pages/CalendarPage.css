@@ -561,6 +561,7 @@
 /* Simple Week View */
 .day-column {
     flex: 1;
+    min-width: 0; /* sinon un nom long élargit sa colonne et décale les jours */
     border-right: 1px solid #e5e7eb;
     min-height: 0;
     background: var(--color-bg-primary);

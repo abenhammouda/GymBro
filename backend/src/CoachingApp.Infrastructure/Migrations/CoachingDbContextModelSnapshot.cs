@@ -49,6 +49,10 @@ namespace CoachingApp.Infrastructure.Migrations
                     b.Property<int?>("GoalType")
                         .HasColumnType("int");
 
+                    b.Property<string>("GoogleSubject")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
                     b.Property<decimal?>("Height")
                         .HasColumnType("decimal(18,2)");
 
@@ -89,6 +93,10 @@ namespace CoachingApp.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("AdherentId");
+
+                    b.HasIndex("GoogleSubject")
+                        .IsUnique()
+                        .HasFilter("[GoogleSubject] IS NOT NULL");
 
                     b.ToTable("Adherents");
                 });
@@ -421,6 +429,44 @@ namespace CoachingApp.Infrastructure.Migrations
                     b.HasIndex("WorkoutSessionId");
 
                     b.ToTable("Exercises");
+                });
+
+            modelBuilder.Entity("CoachingApp.Core.Entities.ExerciseSetLog", b =>
+                {
+                    b.Property<int>("ExerciseSetLogId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ExerciseSetLogId"));
+
+                    b.Property<string>("ExerciseName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("ExerciseOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ExerciseTemplateId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Reps")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ScheduledWorkoutSessionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SetNumber")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("WeightKg")
+                        .HasColumnType("decimal(6,2)");
+
+                    b.HasKey("ExerciseSetLogId");
+
+                    b.HasIndex("ScheduledWorkoutSessionId");
+
+                    b.ToTable("ExerciseSetLogs");
                 });
 
             modelBuilder.Entity("CoachingApp.Core.Entities.ExerciseTemplate", b =>
@@ -1321,8 +1367,22 @@ namespace CoachingApp.Infrastructure.Migrations
                     b.Property<int>("AdherentId")
                         .HasColumnType("int");
 
+                    b.Property<string>("AdherentNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int?>("DurationMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Effort")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
 
                     b.Property<DateTime>("ScheduledDate")
                         .HasColumnType("datetime2");
@@ -1747,6 +1807,17 @@ namespace CoachingApp.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("WorkoutSession");
+                });
+
+            modelBuilder.Entity("CoachingApp.Core.Entities.ExerciseSetLog", b =>
+                {
+                    b.HasOne("CoachingApp.Core.Entities.ScheduledWorkoutSession", "ScheduledWorkoutSession")
+                        .WithMany("SetLogs")
+                        .HasForeignKey("ScheduledWorkoutSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ScheduledWorkoutSession");
                 });
 
             modelBuilder.Entity("CoachingApp.Core.Entities.ExerciseTemplate", b =>
@@ -2187,6 +2258,11 @@ namespace CoachingApp.Infrastructure.Migrations
             modelBuilder.Entity("CoachingApp.Core.Entities.ScheduledMeal", b =>
                 {
                     b.Navigation("Override");
+                });
+
+            modelBuilder.Entity("CoachingApp.Core.Entities.ScheduledWorkoutSession", b =>
+                {
+                    b.Navigation("SetLogs");
                 });
 
             modelBuilder.Entity("CoachingApp.Core.Entities.SubscriptionTier", b =>

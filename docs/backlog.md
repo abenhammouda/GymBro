@@ -95,7 +95,7 @@ Modèle d'un besoin :
 - **Description** : le coach envoie un lien par e-mail ou le copie. Lien valable 7 jours, utilisable une fois, annulable tant qu'il n'est pas accepté. La relation démarre à l'acceptation. Un adhérent n'a qu'un seul coach actif (contrainte aussi en base) : pour en rejoindre un autre, il termine d'abord avec le premier. Il choisit ce qu'il partage avec le nouveau coach (poids et mesures, séances, photos) ; ses anciens messages ne sont jamais partagés, et l'ancien coach ne sait pas qui est le nouveau. L'acceptation respecte la limite de clients du palier (B-003). Dépend de B-010.
 
 ## B-012 — Espace web de l'adhérent
-- **Statut** : proposé (maquettes montrées au propriétaire le 25/12/2026)
+- **Statut** : en cours (validé par le propriétaire le 25/12/2026 ; étape 1 développée : connexion Google des adhérents, accueil, programme, séance, repas ; étape 2 développée : messages en direct, « Mon coach », messagerie du coach sur toutes ses pages ; reste : essai par le propriétaire, puis étape 3 « poids, mesures, bilan, photos »)
 - **Source** : demande du propriétaire du projet (25/12/2026) : le web d'abord, le mobile des coachs et des adhérents plus tard.
 - **Valeur client** : l'adhérent suit son programme, ses repas et ses progrès depuis un navigateur, sans installer d'application.
 - **Coût de fonctionnement estimé** : pas d'IA. Stockage des photos de suivi à plafonner (voir B-004).

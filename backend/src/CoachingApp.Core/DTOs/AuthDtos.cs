@@ -70,6 +70,14 @@ public class ResetPasswordRequest
 public class GoogleLoginRequest
 {
     public string IdToken { get; set; } = string.Empty;
+    public string UserType { get; set; } = "Coach"; // Coach or Adherent
+}
+
+/// <summary>Inscription adhérent avec Google : l'e-mail vient du jeton. Nom vide : celui de Google.</summary>
+public class GoogleRegisterAdherentRequest
+{
+    public string IdToken { get; set; } = string.Empty;
+    public string? Name { get; set; }
 }
 
 /// <summary>Inscription coach avec Google : l'e-mail vient du jeton Google, pas du formulaire.</summary>

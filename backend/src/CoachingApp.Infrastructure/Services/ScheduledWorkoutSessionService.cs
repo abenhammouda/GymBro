@@ -22,6 +22,8 @@ namespace CoachingApp.Infrastructure.Services
                     .ThenInclude(ws => ws.Exercises)
                         .ThenInclude(e => e.ExerciseTemplate)
                 .Include(s => s.Adherent)
+                .Include(s => s.SetLogs)
+                .AsSplitQuery()
                 .Where(s => s.AdherentId == adherentId && (coachId == null || s.WorkoutSession.CoachId == coachId))
                 .OrderBy(s => s.ScheduledDate)
                 .ThenBy(s => s.ScheduledTime)
@@ -64,6 +66,8 @@ namespace CoachingApp.Infrastructure.Services
                     .ThenInclude(ws => ws.Exercises)
                         .ThenInclude(e => e.ExerciseTemplate)
                 .Include(s => s.Adherent)
+                .Include(s => s.SetLogs)
+                .AsSplitQuery()
                 .FirstOrDefaultAsync(s => s.ScheduledWorkoutSessionId == scheduledWorkoutSessionId);
 
             return session != null ? MapToResponse(session) : null;
@@ -213,6 +217,10 @@ namespace CoachingApp.Infrastructure.Services
                 ScheduledTime = session.ScheduledTime?.ToString(@"hh\:mm"),
                 Status = session.Status,
                 CreatedAt = session.CreatedAt,
+                DurationMinutes = session.DurationMinutes,
+                Effort = session.Effort,
+                AdherentNote = session.AdherentNote,
+                Sets = MySpaceService.ToSets(session.SetLogs),
                 WorkoutSession = session.WorkoutSession != null ? new WorkoutSessionResponse
                 {
                     WorkoutSessionId = session.WorkoutSession.WorkoutSessionId,

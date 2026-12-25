@@ -7,6 +7,8 @@ import { scheduledWorkoutSessionService } from '../../services/scheduledWorkoutS
 import { scheduledMealService } from '../../services/scheduledMeal.service';
 import './ClientCalendar.css';
 
+const EFFORT = { Easy: 'Facile', Ok: 'Correct', Hard: 'Difficile' };
+
 interface ClientCalendarProps {
     adherentId: number;
 }
@@ -45,6 +47,8 @@ const ClientCalendar: React.FC<ClientCalendarProps> = ({ adherentId }) => {
 
     const mealsForDay = (day: Date) =>
         meals.filter(m => isSameDay(new Date(m.scheduledDate), day));
+
+    const doneThisWeek = sessions.filter(s => s.status === 'completed' && days.some(d => isSameDay(new Date(s.scheduledDate), d)));
 
     const isToday = (day: Date) => isSameDay(day, new Date());
 
@@ -119,6 +123,7 @@ const ClientCalendar: React.FC<ClientCalendarProps> = ({ adherentId }) => {
                                                     {s.scheduledTime && (
                                                         <span className="client-cal-event-time">{s.scheduledTime}</span>
                                                     )}
+                                                    {s.status === 'completed' && <span className="client-cal-event-done">Faite</span>}
                                                     {s.workoutSession?.duration && (
                                                         <span className="client-cal-event-meta">{s.workoutSession.duration} min</span>
                                                     )}
@@ -150,6 +155,34 @@ const ClientCalendar: React.FC<ClientCalendarProps> = ({ adherentId }) => {
                             );
                         })}
                     </div>
+
+                    {/* Retours de l'adhérent sur les séances faites (B-012) */}
+                    {doneThisWeek.length > 0 && (
+                        <div className="client-cal-feedback">
+                            <h4>Séances faites cette semaine</h4>
+                            {doneThisWeek.map(s => (
+                                <div key={s.scheduledWorkoutSessionId}>
+                                    <strong>{s.workoutSession?.name ?? 'Séance'}</strong>
+                                    <span>
+                                        {[format(new Date(s.scheduledDate), 'EEEE d MMMM', { locale: fr }), s.durationMinutes != null && `${s.durationMinutes} min`, s.effort && EFFORT[s.effort]].filter(Boolean).join(' · ')}
+                                    </span>
+                                    {s.adherentNote && <p>« {s.adherentNote} »</p>}
+                                    {!!s.sets?.length && (
+                                        <ul>
+                                            {[...new Set(s.sets.map(x => x.exerciseTemplateId))].map(id => {
+                                                const sets = s.sets!.filter(x => x.exerciseTemplateId === id);
+                                                return (
+                                                    <li key={id}>
+                                                        {sets[0].exerciseName} : {sets.map(x => [x.reps != null && `${x.reps} rép.`, x.weightKg != null && `${String(x.weightKg).replace('.', ',')} kg`].filter(Boolean).join(' à ') || 'faite').join(', ')}
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
 
                     {/* Summary */}
                     <div className="client-cal-summary">

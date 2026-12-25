@@ -15,7 +15,9 @@ public class MessageHub : Hub
     private readonly IMessageService _messageService;
     private readonly AccessControlService _access;
     private readonly ILogger<MessageHub> _logger;
-    private static readonly Dictionary<string, string> _userConnections = new();
+
+    /// <summary>Tous les écrans ouverts d'une personne.</summary>
+    public static string UserGroup(SenderType type, int id) => $"{type}_{id}";
 
     public MessageHub(IMessageService messageService, AccessControlService access, ILogger<MessageHub> logger)
     {
@@ -26,32 +28,13 @@ public class MessageHub : Hub
 
     public override async Task OnConnectedAsync()
     {
-        var userId = GetUserId();
-        var userType = GetUserType();
-
-        if (userId.HasValue)
-        {
-            var key = $"{userType}_{userId}";
-            _userConnections[key] = Context.ConnectionId;
-            _logger.LogInformation($"User {userType} {userId} connected with connection ID {Context.ConnectionId}");
-        }
+        // Jeton sans type lisible : la connexion ne reçoit rien.
+        if (AccessControlService.CoachId(Context.User) is int coachId)
+            await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(SenderType.Coach, coachId));
+        else if (AccessControlService.AdherentId(Context.User) is int adherentId)
+            await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(SenderType.Adherent, adherentId));
 
         await base.OnConnectedAsync();
-    }
-
-    public override async Task OnDisconnectedAsync(Exception? exception)
-    {
-        var userId = GetUserId();
-        var userType = GetUserType();
-
-        if (userId.HasValue)
-        {
-            var key = $"{userType}_{userId}";
-            _userConnections.Remove(key);
-            _logger.LogInformation($"User {userType} {userId} disconnected");
-        }
-
-        await base.OnDisconnectedAsync(exception);
     }
 
     public async Task SendMessage(int conversationId, string messageText)
@@ -73,19 +56,6 @@ public class MessageHub : Hub
                 userType,
                 conversationId,
                 messageText);
-
-            // Broadcast to conversation group
-            await Clients.Group($"conversation_{conversationId}")
-                .SendAsync("ReceiveMessage", new
-                {
-                    message.MessageId,
-                    message.ConversationId,
-                    message.SenderId,
-                    SenderType = message.SenderType.ToString(),
-                    message.MessageText,
-                    message.SentAt,
-                    message.IsRead
-                });
 
             _logger.LogInformation($"Message {message.MessageId} sent in conversation {conversationId}");
         }
@@ -109,10 +79,7 @@ public class MessageHub : Hub
                 return;
             }
 
-            var conversationId = await _messageService.MarkAsReadAsync(messageId, userId.Value, userType);
-
-            // Notify the sender that their message was read (this conversation only)
-            await Clients.Group($"conversation_{conversationId}").SendAsync("MessageRead", new { messageId });
+            await _messageService.MarkAsReadAsync(messageId, userId.Value, userType);
 
             _logger.LogInformation($"Message {messageId} marked as read by {userType} {userId}");
         }

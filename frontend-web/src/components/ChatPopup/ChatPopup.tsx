@@ -1,248 +1,171 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageCircle, X, Minimize2 } from 'lucide-react';
 import ConversationList from './ConversationList';
 import MessageList from './MessageList';
 import messageService from '../../services/message.service';
 import signalRService from '../../services/signalr.service';
-import authService from '../../services/auth.service';
+import { useAuth } from '../../contexts/AuthContext';
+import { OPEN_CHAT, addMessage } from './chat';
 import type { Conversation, Message } from '../../types';
 import './ChatPopup.css';
 
+const errorText = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
+
+/** Messagerie du coach, sur toutes ses pages. */
 const ChatPopup: React.FC = () => {
+    const { user } = useAuth();
     const [isOpen, setIsOpen] = useState(false);
     const [isMinimized, setIsMinimized] = useState(false);
     const [conversations, setConversations] = useState<Conversation[]>([]);
-    const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
+    const [selected, setSelected] = useState<Conversation | null>(null);
     const [messages, setMessages] = useState<Message[]>([]);
-    const [unreadCount, setUnreadCount] = useState(0);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
 
-    // Use refs to avoid closure issues with SignalR listeners
-    const selectedConversationRef = useRef<Conversation | null>(null);
-    const isOpenRef = useRef(false);
-    const isMinimizedRef = useRef(false);
+    const unreadCount = conversations.reduce((total, c) => total + (c.unreadCount ?? 0), 0);
 
-    // Update refs when state changes
+    // Conversation réellement sous les yeux du coach, lue par les événements en direct.
+    const visibleId = useRef<number | null>(null);
+    const selectedId = useRef<number | null>(null);
     useEffect(() => {
-        selectedConversationRef.current = selectedConversation;
-    }, [selectedConversation]);
+        selectedId.current = selected?.conversationId ?? null;
+        visibleId.current = isOpen && !isMinimized ? selectedId.current : null;
+    }, [selected, isOpen, isMinimized]);
 
-    useEffect(() => {
-        isOpenRef.current = isOpen;
-    }, [isOpen]);
-
-    useEffect(() => {
-        isMinimizedRef.current = isMinimized;
-    }, [isMinimized]);
-
-    useEffect(() => {
-        initializeChat();
-        return () => {
-            signalRService.disconnect();
-        };
+    const loadConversations = useCallback(async () => {
+        try {
+            const list = await messageService.getConversations();
+            setConversations(list);
+            return list;
+        } catch (e) {
+            console.error('Failed to load conversations:', e);
+            return [];
+        }
     }, []);
 
-    const initializeChat = async () => {
-        try {
-            // Connect to SignalR
-            if (authService.isAuthenticated()) {
-                await signalRService.connect();
-                setupSignalRListeners();
-            }
+    const markRead = useCallback((id: number) => {
+        messageService.markConversationAsRead(id).catch(() => { /* réessayé à la prochaine ouverture */ });
+    }, []);
 
-            // Load conversations and unread count
-            await loadConversations();
-            await loadUnreadCount();
-        } catch (error) {
-            console.error('Failed to initialize chat:', error);
-        }
-    };
-
-    const setupSignalRListeners = () => {
-        signalRService.on('ReceiveMessage', handleReceiveMessage);
-        signalRService.on('MessageRead', handleMessageRead);
-        signalRService.on('UserTyping', handleUserTyping);
-    };
-
-    const handleReceiveMessage = (message: Message) => {
-        console.log('📨 handleReceiveMessage called:', {
-            messageId: message.messageId,
-            conversationId: message.conversationId,
-            messageText: message.messageText,
-            selectedConversationId: selectedConversationRef.current?.conversationId,
-            isOpen: isOpenRef.current,
-            isMinimized: isMinimizedRef.current
-        });
-
-        // Add or update message in current conversation if it's selected
-        if (selectedConversationRef.current && message.conversationId === selectedConversationRef.current.conversationId) {
-            console.log('✅ Message is for current conversation, adding to list');
-            setMessages(prev => {
-                // Check if this is replacing an optimistic message (same text, recent timestamp)
-                const optimisticIndex = prev.findIndex(m =>
-                    m.messageText === message.messageText &&
-                    m.senderId === message.senderId &&
-                    Date.now() - m.messageId < 5000 // Within last 5 seconds
-                );
-
-                if (optimisticIndex !== -1) {
-                    console.log('🔄 Replacing optimistic message at index:', optimisticIndex);
-                    // Replace optimistic message with real one
-                    const newMessages = [...prev];
-                    newMessages[optimisticIndex] = message;
-                    return newMessages;
-                } else {
-                    console.log('➕ Adding new message to list');
-                    // Add new message
-                    return [...prev, message];
-                }
-            });
-
-            // Mark as read if chat is open
-            if (isOpenRef.current && !isMinimizedRef.current) {
-                messageService.markAsRead(message.messageId);
-            }
-        } else {
-            console.log('❌ Message NOT for current conversation or no conversation selected');
-        }
-
-        // Update conversations list
-        loadConversations();
-        loadUnreadCount();
-    };
-
-    const handleMessageRead = ({ messageId }: { messageId: number }) => {
-        setMessages(prev =>
-            prev.map(m => (m.messageId === messageId ? { ...m, isRead: true } : m))
-        );
-    };
-
-    const handleUserTyping = ({ userId, userType }: { userId: number; userType: string }) => {
-        // TODO: Show typing indicator
-        console.log(`User ${userType} ${userId} is typing...`);
-    };
-
-    const loadConversations = async () => {
-        try {
-            const data = await messageService.getConversations();
-            setConversations(data);
-        } catch (error: any) {
-            console.error('Failed to load conversations:', error);
-        }
-    };
-
-    const loadUnreadCount = async () => {
-        try {
-            const count = await messageService.getUnreadCount();
-            setUnreadCount(count);
-        } catch (error) {
-            console.error('Failed to load unread count:', error);
-        }
-    };
-
-    const handleConversationSelect = async (conversation: Conversation) => {
-        setIsLoading(true);
+    const openConversation = useCallback(async (conversation: Conversation) => {
+        setSelected(conversation);
+        setMessages([]);
         setError('');
+        setIsLoading(true);
+        selectedId.current = conversation.conversationId;
         try {
-            // Leave previous conversation
-            if (selectedConversation) {
-                await signalRService.leaveConversation(selectedConversation.conversationId);
-            }
-
-            // Join new conversation
-            await signalRService.joinConversation(conversation.conversationId);
-
-            // Load messages
-            const msgs = await messageService.getMessages(conversation.conversationId);
-            setMessages(msgs);
-            setSelectedConversation(conversation);
-
-            // Mark unread messages as read
-            const unreadMessages = msgs.filter(m => !m.isRead && m.senderId !== authService.getCurrentUser()?.id);
-            for (const msg of unreadMessages) {
-                await messageService.markAsRead(msg.messageId);
-            }
-
-            await loadUnreadCount();
-        } catch (error: any) {
-            setError(error.message || 'Failed to load conversation');
+            const list = await messageService.getMessages(conversation.conversationId);
+            if (selectedId.current !== conversation.conversationId) return; // une autre a été ouverte entre-temps
+            setMessages(list);
+            markRead(conversation.conversationId);
+        } catch (e) {
+            setError(errorText(e, 'Failed to load conversation'));
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [markRead]);
 
-    const handleSendMessage = async (messageText: string) => {
-        if (!selectedConversation) return;
+    useEffect(() => {
+        const onMessage = (message: Message) => {
+            if (message.conversationId === selectedId.current) setMessages(list => addMessage(list, message));
+            if (message.senderType !== 'Coach' && message.conversationId === visibleId.current && document.visibilityState === 'visible')
+                markRead(message.conversationId);
+            loadConversations();
+        };
+        const onRead = ({ conversationId, reader }: { conversationId: number; reader: string }) => {
+            if (conversationId === selectedId.current)
+                setMessages(list => list.map(m => (m.senderType === reader ? m : { ...m, isRead: true })));
+            if (reader === 'Coach') loadConversations();
+        };
+        const onMessageRead = ({ messageId }: { messageId: number }) =>
+            setMessages(list => list.map(m => (m.messageId === messageId ? { ...m, isRead: true } : m)));
+        // Retour sur l'onglet ou connexion rétablie : ce qui est arrivé entre-temps est rechargé, puis marqué lu.
+        const catchUp = async () => {
+            loadConversations();
+            const id = selectedId.current;
+            if (id === null) return;
+            try {
+                const list = await messageService.getMessages(id);
+                if (selectedId.current !== id) return;
+                setMessages(list);
+                if (visibleId.current === id && document.visibilityState === 'visible') markRead(id);
+            } catch { /* la prochaine reconnexion réessaiera */ }
+        };
+        const onVisible = () => { if (document.visibilityState === 'visible') catchUp(); };
 
-        try {
-            const currentUser = authService.getCurrentUser();
-            const userType = localStorage.getItem('userType') as 'Coach' | 'Adherent' | null;
-            if (!currentUser || !userType) return;
+        const stops = [
+            signalRService.on('ReceiveMessage', onMessage),
+            signalRService.on('ConversationRead', onRead),
+            signalRService.on('MessageRead', onMessageRead),
+            signalRService.on('Reconnected', catchUp),
+        ];
+        document.addEventListener('visibilitychange', onVisible);
+        signalRService.connect();
+        loadConversations();
+        return () => {
+            stops.forEach(stop => stop());
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [loadConversations, markRead]);
 
-            // Get the correct user ID based on type
-            const userId = userType === 'Coach' ? currentUser.coachId : currentUser.adherentId;
-            if (!userId) {
-                console.error('Could not determine user ID', { currentUser, userType });
-                return;
+    // « Écrire » depuis la fiche d'un client : la conversation est créée si besoin.
+    const coachId = user?.coachId;
+    useEffect(() => {
+        const onOpen = async (event: Event) => {
+            if (!coachId) return;
+            setIsOpen(true);
+            setIsMinimized(false);
+            setSelected(null);
+            setError('');
+            try {
+                const { conversationId } = await messageService.getOrCreateConversation(coachId, (event as CustomEvent<number>).detail);
+                const conversation = (await loadConversations()).find(c => c.conversationId === conversationId);
+                if (conversation) await openConversation(conversation);
+            } catch (e) {
+                setError(errorText(e, 'Failed to load conversation'));
             }
+        };
+        window.addEventListener(OPEN_CHAT, onOpen);
+        return () => window.removeEventListener(OPEN_CHAT, onOpen);
+    }, [coachId, loadConversations, openConversation]);
 
-            // Create optimistic message for immediate display
-            const optimisticMessage: Message = {
-                messageId: Date.now(), // Temporary ID
-                conversationId: selectedConversation.conversationId,
-                senderId: userId,
-                senderType: userType,
-                messageText,
-                isRead: false,
-                sentAt: new Date().toISOString(),
-                readAt: undefined
-            };
-
-            // Add message immediately to UI for instant feedback
-            setMessages(prev => [...prev, optimisticMessage]);
-
-            // Send via SignalR (which also saves to DB)
-            await signalRService.sendMessage(selectedConversation.conversationId, messageText);
-        } catch (error: any) {
-            setError(error.message || 'Failed to send message');
-            // Remove optimistic message on error
-            setMessages(prev => prev.filter(m => m.messageId !== Date.now()));
+    /** Vrai si le message est parti ; sinon le texte reste dans le champ. */
+    const handleSendMessage = async (messageText: string): Promise<boolean> => {
+        if (!selected) return false;
+        setError('');
+        try {
+            const message = await messageService.sendMessage({ conversationId: selected.conversationId, messageText });
+            if (selectedId.current === message.conversationId) setMessages(list => addMessage(list, message));
+            return true;
+        } catch (e) {
+            setError(errorText(e, 'Failed to send message'));
+            loadConversations();
+            return false;
         }
     };
 
-    const handleBack = async () => {
-        if (selectedConversation) {
-            await signalRService.leaveConversation(selectedConversation.conversationId);
-        }
-        setSelectedConversation(null);
+    const handleBack = () => {
+        setSelected(null);
         setMessages([]);
-        await loadConversations();
-    };
-
-    const togglePopup = () => {
-        setIsOpen(!isOpen);
-        setIsMinimized(false);
-    };
-
-    const toggleMinimize = () => {
-        setIsMinimized(!isMinimized);
+        setError('');
+        loadConversations();
     };
 
     const closePopup = () => {
         setIsOpen(false);
         setIsMinimized(false);
-        if (selectedConversation) {
-            signalRService.leaveConversation(selectedConversation.conversationId);
-            setSelectedConversation(null);
-            setMessages([]);
-        }
+        setSelected(null);
+        setMessages([]);
+        setError('');
     };
+
+    const canWrite = conversations.find(c => c.conversationId === selected?.conversationId)?.canWrite ?? selected?.canWrite;
 
     return (
         <>
             {/* Floating Chat Button */}
-            <button className="chat-popup__button" onClick={togglePopup}>
+            <button className="chat-popup__button" onClick={isOpen ? closePopup : () => setIsOpen(true)}
+                aria-label={unreadCount > 0 ? `Messages, ${unreadCount} non lus` : 'Messages'}>
                 <MessageCircle size={24} />
                 {unreadCount > 0 && (
                     <span className="chat-popup__badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
@@ -256,13 +179,13 @@ const ChatPopup: React.FC = () => {
                     <div className="chat-popup__header">
                         <div className="chat-popup__header-title">
                             <MessageCircle size={20} />
-                            <span>{selectedConversation ? selectedConversation.participantName : 'Messages'}</span>
+                            <span>{selected ? selected.participantName : 'Messages'}</span>
                         </div>
                         <div className="chat-popup__header-actions">
-                            <button onClick={toggleMinimize} className="chat-popup__header-btn">
+                            <button onClick={() => setIsMinimized(!isMinimized)} className="chat-popup__header-btn" aria-label="Réduire">
                                 <Minimize2 size={18} />
                             </button>
-                            <button onClick={closePopup} className="chat-popup__header-btn">
+                            <button onClick={closePopup} className="chat-popup__header-btn" aria-label="Fermer">
                                 <X size={18} />
                             </button>
                         </div>
@@ -271,21 +194,22 @@ const ChatPopup: React.FC = () => {
                     {/* Content */}
                     {!isMinimized && (
                         <div className="chat-popup__content">
-                            {error && <div className="chat-popup__error">{error}</div>}
+                            {error && <div className="chat-popup__error" role="alert">{error}</div>}
 
                             {isLoading ? (
                                 <div className="chat-popup__loading">Loading...</div>
-                            ) : selectedConversation ? (
+                            ) : selected ? (
                                 <MessageList
+                                    key={selected.conversationId}
                                     messages={messages}
-                                    conversationId={selectedConversation.conversationId}
+                                    canWrite={canWrite !== false}
                                     onSendMessage={handleSendMessage}
                                     onBack={handleBack}
                                 />
                             ) : (
                                 <ConversationList
                                     conversations={conversations}
-                                    onSelectConversation={handleConversationSelect}
+                                    onSelectConversation={openConversation}
                                 />
                             )}
                         </div>

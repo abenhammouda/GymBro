@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, MoreVertical, Users, Calendar } from 'lucide-react';
 import MainLayout from '../components/layout/MainLayout';
-import ChatPopup from '../components/ChatPopup';
 import programService from '../services/program.service';
 import type { Program, ProgramStatus } from '../types';
 import './ProgramsPage.css';
@@ -208,7 +207,6 @@ const ProgramsPage: React.FC = () => {
                 )}
             </div>
 
-            <ChatPopup />
         </MainLayout>
     );
 };

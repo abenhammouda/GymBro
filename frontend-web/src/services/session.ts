@@ -5,6 +5,9 @@ export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5085';
 // Le jeton d'accès dure 1 heure, celui de renouvellement 7 jours.
 const SESSION_KEYS = ['authToken', 'accessToken', 'refreshToken', 'user', 'userType'];
 
+/** Page d'accueil selon le compte connecté : chaque rôle a son espace. */
+export const homePath = () => (localStorage.getItem('userType') === 'Adherent' ? '/espace' : '/dashboard');
+
 export const clearSession = () => SESSION_KEYS.forEach((key) => localStorage.removeItem(key));
 
 const expireSession = () => {

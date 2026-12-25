@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, Lock, Dumbbell, User, Phone, Calendar, Ruler } from 'lucide-react';
 import authService, { type AuthFlowError } from '../../services/auth.service';
+import { homePath } from '../../services/session';
 import { useAuth } from '../../contexts/AuthContext';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
@@ -14,7 +15,7 @@ type UserRole = 'Coach' | 'Adherent';
 
 const SignUpPage: React.FC = () => {
     const navigate = useNavigate();
-    const { registerCoachWithGoogle } = useAuth();
+    const { registerWithGoogle } = useAuth();
     const [selectedRole, setSelectedRole] = useState<UserRole>('Coach');
     const [error, setError] = useState('');
     const [accountExists, setAccountExists] = useState(false);
@@ -40,6 +41,12 @@ const SignUpPage: React.FC = () => {
         height: undefined,
     });
 
+    const chooseRole = (role: UserRole) => {
+        setSelectedRole(role);
+        setAccountExists(false);
+        setError('');
+    };
+
     const handleCoachChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         setCoachData({
             ...coachData,
@@ -64,8 +71,8 @@ const SignUpPage: React.FC = () => {
         setAccountExists(false);
         setIsLoading(true);
         try {
-            await registerCoachWithGoogle(idToken);
-            navigate('/dashboard');
+            await registerWithGoogle(idToken, selectedRole);
+            navigate(homePath());
         } catch (err) {
             const e = err as AuthFlowError;
             if (e.code === 'account_exists') setAccountExists(true);
@@ -132,20 +139,20 @@ const SignUpPage: React.FC = () => {
                     <button
                         type="button"
                         className={`signup-page__role-btn ${selectedRole === 'Coach' ? 'signup-page__role-btn--active' : ''}`}
-                        onClick={() => setSelectedRole('Coach')}
+                        onClick={() => chooseRole('Coach')}
                     >
                         I'm a Coach
                     </button>
                     <button
                         type="button"
                         className={`signup-page__role-btn ${selectedRole === 'Adherent' ? 'signup-page__role-btn--active' : ''}`}
-                        onClick={() => setSelectedRole('Adherent')}
+                        onClick={() => chooseRole('Adherent')}
                     >
                         I'm an Adherent
                     </button>
                 </div>
 
-                {selectedRole === 'Coach' && isGoogleSignInEnabled && (
+                {isGoogleSignInEnabled && (
                     <div className="signup-page__google">
                         <GoogleButton text="signup_with" onCredential={handleGoogleCredential} />
                         <AuthDivider />

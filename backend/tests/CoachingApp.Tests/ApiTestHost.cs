@@ -82,6 +82,7 @@ public sealed class ApiTestHost : IAsyncDisposable
         s.AddSingleton<TimeProvider>(clock);
         s.AddSingleton<IEmailService>(emails);
         s.AddScoped<InvitationService>();
+        s.AddScoped<MySpaceService>();
         s.AddScoped<AccessControlService>();
         s.AddScoped<ITokenService, TokenService>();
         s.AddScoped<IMessageService, MessageService>();

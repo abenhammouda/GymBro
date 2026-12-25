@@ -9,8 +9,8 @@ interface AuthContextType {
     isAuthenticated: boolean;
     isLoading: boolean;
     login: (emailOrPhone: string, password: string, userType?: 'Coach' | 'Adherent') => Promise<void>;
-    loginWithGoogle: (idToken: string) => Promise<void>;
-    registerCoachWithGoogle: (idToken: string) => Promise<void>;
+    loginWithGoogle: (idToken: string, userType: 'Coach' | 'Adherent') => Promise<void>;
+    registerWithGoogle: (idToken: string, userType: 'Coach' | 'Adherent') => Promise<void>;
     logout: () => void;
     setUser: (user: User | null) => void;
 }
@@ -52,13 +52,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         }
     };
 
-    const loginWithGoogle = async (idToken: string) => {
-        const response = await authService.googleLogin(idToken);
+    const loginWithGoogle = async (idToken: string, userType: 'Coach' | 'Adherent') => {
+        const response = await authService.googleLogin(idToken, userType);
         setUser(response.user);
     };
 
     // Inscription en un clic : le nom vient de Google (à défaut, le début de l'adresse).
-    const registerCoachWithGoogle = async (idToken: string) => {
+    const registerWithGoogle = async (idToken: string, userType: 'Coach' | 'Adherent') => {
+        if (userType === 'Adherent') {
+            setUser((await authService.googleRegisterAdherent(idToken)).user);
+            return;
+        }
         const profile = readGoogleProfile(idToken);
         const name = profile?.name || profile?.email.split('@')[0] || '';
         const response = await authService.googleRegisterCoach({ idToken, name });
@@ -78,7 +82,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         isLoading,
         login,
         loginWithGoogle,
-        registerCoachWithGoogle,
+        registerWithGoogle,
         logout,
         setUser,
     };

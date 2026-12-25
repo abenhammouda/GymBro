@@ -43,10 +43,10 @@ class AuthService {
         localStorage.setItem('userType', data.userType);
     }
 
-    /** Connexion Google d'un coach existant (code « no_account » s'il n'a pas de compte). */
-    async googleLogin(idToken: string): Promise<AuthResponse> {
+    /** Connexion Google à un compte existant (code « no_account » s'il n'y en a pas). */
+    async googleLogin(idToken: string, userType: 'Coach' | 'Adherent'): Promise<AuthResponse> {
         try {
-            const response = await api.post<AuthResponse>('/auth/google/login', { idToken });
+            const response = await api.post<AuthResponse>('/auth/google/login', { idToken, userType });
             this.storeSession(response.data);
             return response.data;
         } catch (error) {
@@ -58,6 +58,17 @@ class AuthService {
     async googleRegisterCoach(data: GoogleRegisterCoachData): Promise<AuthResponse> {
         try {
             const response = await api.post<AuthResponse>('/auth/google/register/coach', data);
+            this.storeSession(response.data);
+            return response.data;
+        } catch (error) {
+            throw toFlowError(error);
+        }
+    }
+
+    /** Inscription Google d'un adhérent : le nom vient de Google. */
+    async googleRegisterAdherent(idToken: string): Promise<AuthResponse> {
+        try {
+            const response = await api.post<AuthResponse>('/auth/google/register/adherent', { idToken });
             this.storeSession(response.data);
             return response.data;
         } catch (error) {

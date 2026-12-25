@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Check, Dumbbell } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
+import GoogleButton, { AuthDivider, isGoogleSignInEnabled } from '../components/auth/GoogleButton';
 import { useAuth } from '../contexts/AuthContext';
 import authService from '../services/auth.service';
 import { invitationError, invitationErrorCode, invitationService } from '../services/invitation.service';
 import type { InvitationDetails, InvitationStatus, MyRelation } from '../services/invitation.service';
+import type { AuthFlowError } from '../services/auth.service';
+import '../components/auth/GoogleAuth.css';
 import './InvitationPage.css';
 
 type Step = 'intro' | 'account' | 'code' | 'confirm' | 'accepted' | 'declined';
@@ -25,6 +28,10 @@ const CLOSED: Record<Exclude<InvitationStatus, 'Pending'>, [string, string]> = {
 
 // Les routes de connexion répondent en anglais ; cette page parle français.
 const authMessage = (error: unknown): string => {
+    const code = (error as AuthFlowError | undefined)?.code;
+    if (code === 'google_mismatch') return 'Ce compte est relié à une autre adresse Google.';
+    if (code === 'account_disabled') return 'Ce compte est désactivé.';
+    if (code === 'email_not_verified') return 'Cette adresse Google n’est pas confirmée. Utilise ton e-mail et un mot de passe.';
     const text = error instanceof Error ? error.message : '';
     if (text.includes('already exists')) return 'Un compte existe déjà avec cet e-mail. Choisis « J’ai déjà un compte ».';
     if (text.includes('Invalid credentials')) return 'E-mail ou mot de passe incorrect.';
@@ -123,6 +130,16 @@ const InvitationPage: React.FC = () => {
         }
     }, invitationError);
 
+    /** Google : connecte le compte s'il existe, le crée sinon. L'invitation dit déjà qu'il s'agit d'un adhérent. */
+    const continueWithGoogle = (idToken: string) => run(async () => {
+        const session = await authService.googleLogin(idToken, 'Adherent').catch((err: AuthFlowError) => {
+            if (err.code !== 'no_account') throw err;
+            return authService.googleRegisterAdherent(idToken);
+        });
+        setUser(session.user);
+        await afterSignIn();
+    }, signInMessage);
+
     const submitAccount = (e: React.FormEvent) => {
         e.preventDefault();
         const email = form.email.trim();
@@ -184,7 +201,10 @@ const InvitationPage: React.FC = () => {
 
     const coachName = invitation.coachName ?? '';
     if (step === 'accepted') return frame('C’est parti !', `Ton suivi avec ${coachName} est enregistré.`,
-        <p className="invitation__sees">Ton coach te voit maintenant dans sa liste. Retrouve ton programme dans l’application CoachFlow.</p>);
+        <>
+            <p className="invitation__sees">Ton coach te voit maintenant dans sa liste. Tes séances et tes repas s’affichent dans ton espace dès qu’il les prévoit.</p>
+            <Link className="btn btn--primary btn--lg btn--full-width" to="/espace">Aller dans mon espace</Link>
+        </>);
     if (step === 'declined') return frame('Invitation refusée', `Rien n’a été partagé avec ${coachName}.`);
     if (invitation.status !== 'Pending') return frame(...CLOSED[invitation.status]);
 
@@ -203,6 +223,12 @@ const InvitationPage: React.FC = () => {
                 <div className="invitation__warn">
                     Tu es connecté avec un compte coach. En continuant, tu passes sur ton compte adhérent dans ce navigateur.
                 </div>
+            )}
+            {isGoogleSignInEnabled && (
+                <>
+                    <GoogleButton text="continue_with" onCredential={continueWithGoogle} />
+                    <AuthDivider label="ou" />
+                </>
             )}
             <div className="invitation__tabs">
                 <button type="button" aria-pressed={mode === 'signup'} onClick={() => { setMode('signup'); setError(''); }}>Créer mon compte</button>

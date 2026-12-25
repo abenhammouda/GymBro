@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Dumbbell, ArrowLeft } from 'lucide-react';
 import authService from '../../services/auth.service';
+import { homePath } from '../../services/session';
 import Button from '../../components/ui/Button';
 import './VerificationPage.css';
 
@@ -63,7 +64,7 @@ const VerificationPage: React.FC = () => {
             });
 
             // Redirect to dashboard on success
-            navigate('/dashboard');
+            navigate(homePath());
         } catch (err: any) {
             setError(err.message || 'Invalid or expired verification code');
         } finally {

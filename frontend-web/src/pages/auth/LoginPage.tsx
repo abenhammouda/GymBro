@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import GoogleButton, { AuthDivider, isGoogleSignInEnabled } from '../../components/auth/GoogleButton';
+import { homePath } from '../../services/session';
 import type { AuthFlowError } from '../../services/auth.service';
 import './LoginPage.css';
 import '../../components/auth/GoogleAuth.css';
@@ -12,7 +13,7 @@ import '../../components/auth/GoogleAuth.css';
 const LoginPage: React.FC = () => {
     const navigate = useNavigate();
     const location = useLocation();
-    const { login, loginWithGoogle, registerCoachWithGoogle } = useAuth();
+    const { login, loginWithGoogle, registerWithGoogle } = useAuth();
     // Message laissé par la page « mot de passe oublié » après un changement réussi.
     const successMessage = (location.state as { message?: string } | null)?.message ?? '';
     // Connexion Google sans compte : on garde le jeton pour créer le compte en un clic.
@@ -33,13 +34,19 @@ const LoginPage: React.FC = () => {
         setError('');
     };
 
+    const chooseRole = (role: 'Coach' | 'Adherent') => {
+        setUserType(role);
+        setNoAccountToken('');
+        setError('');
+    };
+
     const handleGoogle = async (idToken: string) => {
         setError('');
         setNoAccountToken('');
         setIsLoading(true);
         try {
-            await loginWithGoogle(idToken);
-            navigate('/dashboard');
+            await loginWithGoogle(idToken, userType);
+            navigate(homePath());
         } catch (err) {
             const e = err as AuthFlowError;
             if (e.code === 'no_account') setNoAccountToken(idToken);
@@ -53,8 +60,8 @@ const LoginPage: React.FC = () => {
         setError('');
         setIsLoading(true);
         try {
-            await registerCoachWithGoogle(noAccountToken);
-            navigate('/dashboard');
+            await registerWithGoogle(noAccountToken, userType);
+            navigate(homePath());
         } catch (err) {
             // Jeton expiré ou refusé : il faut repasser par le bouton Google.
             setNoAccountToken('');
@@ -71,7 +78,7 @@ const LoginPage: React.FC = () => {
 
         try {
             await login(formData.emailOrPhone, formData.password, userType);
-            navigate('/dashboard');
+            navigate(homePath());
         } catch (err: any) {
             const errorMessage = err.message || 'Login failed. Please check your credentials.';
 
@@ -112,27 +119,27 @@ const LoginPage: React.FC = () => {
                     <button
                         type="button"
                         className={`login-page__role-btn ${userType === 'Coach' ? 'login-page__role-btn--active' : ''}`}
-                        onClick={() => setUserType('Coach')}
+                        onClick={() => chooseRole('Coach')}
                     >
                         Coach
                     </button>
                     <button
                         type="button"
                         className={`login-page__role-btn ${userType === 'Adherent' ? 'login-page__role-btn--active' : ''}`}
-                        onClick={() => setUserType('Adherent')}
+                        onClick={() => chooseRole('Adherent')}
                     >
                         Adherent
                     </button>
                 </div>
 
-                {userType === 'Coach' && isGoogleSignInEnabled && (
+                {isGoogleSignInEnabled && (
                     <div className="login-page__google">
                         <GoogleButton text="continue_with" onCredential={handleGoogle} />
                         {noAccountToken && (
                             <div className="google-auth__notice" role="alert">
                                 <span>No CoachFlow account uses this Google address.</span>
                                 <button type="button" className="google-auth__link-btn" onClick={createWithGoogle} disabled={isLoading}>
-                                    Create my coach account
+                                    Create my {userType === 'Coach' ? 'coach' : 'adherent'} account
                                 </button>
                             </div>
                         )}

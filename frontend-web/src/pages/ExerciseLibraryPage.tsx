@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Pencil, Sparkles, Clock } from 'lucide-react';
 import MainLayout from '../components/layout/MainLayout';
-import ChatPopup from '../components/ChatPopup';
 import ExerciseTemplateModal from '../components/ExerciseTemplateModal';
 import ExerciseViewerModal from '../components/ExerciseViewerModal';
 import BulkAIImportModal from '../components/BulkAIImportModal';
@@ -322,7 +321,6 @@ const ExerciseLibraryPage: React.FC = () => {
                 onImportComplete={() => { setIsBulkImportOpen(false); loadExercises(); }}
             />
 
-            <ChatPopup />
         </MainLayout>
     );
 };

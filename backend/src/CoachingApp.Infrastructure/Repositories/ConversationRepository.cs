@@ -25,7 +25,9 @@ public class ConversationRepository : IConversationRepository
             .Where(c => userType == Core.Enums.SenderType.Coach 
                 ? c.CoachClient.CoachId == userId 
                 : c.CoachClient.AdherentId == userId)
-            .OrderByDescending(c => c.LastMessageAt ?? c.CreatedAt)
+            // Suivis en cours d'abord : l'application mobile ouvre la première conversation.
+            .OrderByDescending(c => c.CoachClient.Status == Core.Enums.CoachClientStatus.Active || c.CoachClient.Status == Core.Enums.CoachClientStatus.Paused)
+            .ThenByDescending(c => c.LastMessageAt ?? c.CreatedAt)
             .ToListAsync();
     }
 
@@ -36,14 +38,12 @@ public class ConversationRepository : IConversationRepository
                 .ThenInclude(cc => cc.Coach)
             .Include(c => c.CoachClient)
                 .ThenInclude(cc => cc.Adherent)
-            .Include(c => c.Messages) // Messages will be sorted in memory
             .FirstOrDefaultAsync(c => c.ConversationId == conversationId);
     }
 
     public async Task<Conversation?> GetConversationByCoachClientIdAsync(int coachClientId)
     {
-        return await _context.Conversations
-            .Include(c => c.Messages)
+        return await _context.Conversations.OrderBy(c => c.ConversationId)
             .FirstOrDefaultAsync(c => c.CoachClientId == coachClientId);
     }
 

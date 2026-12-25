@@ -20,6 +20,7 @@ public class Adherent
     public NutritionGoal? NutritionGoal { get; set; }    // déficit / maintien / surplus
     public int? CaloriesDelta { get; set; }              // écart kcal vs maintien (négatif=déficit, positif=surplus)
     public bool IsEmailVerified { get; set; } = false;
+    [JsonIgnore] public string? GoogleSubject { get; set; }  // identifiant Google stable, null sans connexion Google
     [JsonIgnore] public string? VerificationCode { get; set; }
     [JsonIgnore] public DateTime? VerificationCodeExpiry { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

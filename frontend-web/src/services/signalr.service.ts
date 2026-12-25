@@ -1,118 +1,72 @@
 import * as signalR from '@microsoft/signalr';
 import { API_URL, getFreshToken } from './session';
 
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- le contenu dépend de l'événement */
+type Handler = (...args: any[]) => void;
+
+/**
+ * Une seule connexion pour toute l'application. L'API envoie à chacun les messages de ses conversations,
+ * même fermées. « Reconnected » est émis ici : les messages manqués pendant la coupure sont à recharger.
+ */
 class SignalRService {
     private connection: signalR.HubConnection | null = null;
-    private isConnecting = false;
-    private joined = new Set<number>();
+    private starting: Promise<void> | null = null;
+    private retry: number | undefined;
+    private readonly handlers = new Map<string, Set<Handler>>();
 
-    async connect(): Promise<void> {
-        // If already connected or connecting, don't try again
-        if (this.connection?.state === signalR.HubConnectionState.Connected) {
-            console.log('SignalR already connected');
-            return;
-        }
+    /** Sans effet si déjà connecté. Un échec est retenté toutes les 15 s jusqu'à disconnect(). */
+    connect(): Promise<void> {
+        if (this.connection?.state === signalR.HubConnectionState.Connected
+            || this.connection?.state === signalR.HubConnectionState.Reconnecting) return Promise.resolve();
+        this.starting ??= this.start().finally(() => { this.starting = null; });
+        return this.starting;
+    }
 
-        if (this.isConnecting) {
-            console.log('SignalR connection already in progress');
-            return;
-        }
-
-        this.isConnecting = true;
+    private async start(): Promise<void> {
+        window.clearTimeout(this.retry);
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl(`${API_URL}/hubs/message`, { accessTokenFactory: getFreshToken }) // jeton renouvelé aussi à la reconnexion
+            // Sans fin : un ordinateur en veille ou un téléphone verrouillé se reconnecte au réveil.
+            .withAutomaticReconnect({ nextRetryDelayInMilliseconds: ({ previousRetryCount }) => Math.min(2000 * previousRetryCount, 15000) })
+            .configureLogging(signalR.LogLevel.Warning)
+            .build();
+        this.connection = connection;
+        this.handlers.forEach((set, event) => set.forEach((handler) => connection.on(event, handler)));
+        connection.on('Error', (message: string) => console.error('SignalR:', message));
+        connection.onreconnected(() => this.emit('Reconnected'));
 
         try {
-            // Disconnect existing connection if any
-            if (this.connection) {
-                await this.connection.stop();
-                this.connection = null;
-            }
-
-            this.connection = new signalR.HubConnectionBuilder()
-                .withUrl(`${API_URL}/hubs/message`, {
-                    accessTokenFactory: getFreshToken, // jeton renouvelé aussi à la reconnexion
-                    skipNegotiation: false,
-                    transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.ServerSentEvents | signalR.HttpTransportType.LongPolling
-                })
-                .withAutomaticReconnect()
-                .configureLogging(signalR.LogLevel.Debug)
-                .build();
-
-            this.connection.onreconnecting(() => {
-                console.log('SignalR reconnecting...');
-            });
-
-            this.connection.onreconnected(() => {
-                console.log('SignalR reconnected');
-                // Le serveur voit une nouvelle connexion : il faut rouvrir la conversation.
-                this.joined.forEach((id) => {
-                    this.joinConversation(id).catch((error) => console.error('SignalR rejoin error:', error));
-                });
-            });
-
-            // Handle errors from server
-            this.connection.on('Error', (errorMessage: string) => {
-                console.error('SignalR server error:', errorMessage);
-            });
-
-            this.connection.onclose(() => {
-                console.log('SignalR connection closed');
-                this.isConnecting = false;
-            });
-
-            await this.connection.start();
-            console.log('SignalR connected');
-        } catch (error) {
-            console.error('SignalR connection error:', error);
+            await connection.start();
+        } catch {
+            if (this.connection !== connection) return; // déconnecté entre-temps
             this.connection = null;
-            throw error;
-        } finally {
-            this.isConnecting = false;
+            this.retry = window.setTimeout(() => {
+                this.connect().then(() => { if (this.isConnected()) this.emit('Reconnected'); });
+            }, 15000);
         }
     }
 
     async disconnect(): Promise<void> {
-        this.joined.clear();
-        if (this.connection) {
-            await this.connection.stop();
-            this.connection = null;
-        }
+        window.clearTimeout(this.retry);
+        const connection = this.connection;
+        this.connection = null;
+        this.starting = null;
+        await connection?.stop();
     }
 
-    on(eventName: string, callback: (...args: any[]) => void): void {
-        this.connection?.on(eventName, callback);
+    /** Utilisable avant connect(). Renvoie de quoi arrêter l'écoute. */
+    on(event: string, handler: Handler): () => void {
+        if (!this.handlers.has(event)) this.handlers.set(event, new Set());
+        this.handlers.get(event)!.add(handler);
+        this.connection?.on(event, handler);
+        return () => {
+            this.handlers.get(event)?.delete(handler);
+            this.connection?.off(event, handler);
+        };
     }
 
-    off(eventName: string, callback: (...args: any[]) => void): void {
-        this.connection?.off(eventName, callback);
-    }
-
-    async invoke(methodName: string, ...args: any[]): Promise<any> {
-        if (!this.connection || this.connection.state !== signalR.HubConnectionState.Connected) {
-            throw new Error('SignalR not connected');
-        }
-        return await this.connection.invoke(methodName, ...args);
-    }
-
-    async joinConversation(conversationId: number): Promise<void> {
-        await this.invoke('JoinConversation', conversationId);
-        this.joined.add(conversationId);
-    }
-
-    async leaveConversation(conversationId: number): Promise<void> {
-        this.joined.delete(conversationId);
-        await this.invoke('LeaveConversation', conversationId);
-    }
-
-    async sendMessage(conversationId: number, messageText: string): Promise<void> {
-        await this.invoke('SendMessage', conversationId, messageText);
-    }
-
-    async markAsRead(messageId: number): Promise<void> {
-        await this.invoke('MarkAsRead', messageId);
-    }
-
-    async userTyping(conversationId: number): Promise<void> {
-        await this.invoke('UserTyping', conversationId);
+    private emit(event: string) {
+        this.handlers.get(event)?.forEach((handler) => handler());
     }
 
     isConnected(): boolean {

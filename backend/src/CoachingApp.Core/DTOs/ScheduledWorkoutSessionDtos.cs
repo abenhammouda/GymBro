@@ -12,6 +12,12 @@ namespace CoachingApp.Core.DTOs
         
         // Nested objects
         public WorkoutSessionResponse? WorkoutSession { get; set; }
+
+        // Retour de l'adhérent, une fois la séance faite (B-012)
+        public int? DurationMinutes { get; set; }
+        public string? Effort { get; set; }
+        public string? AdherentNote { get; set; }
+        public List<SetLogDto> Sets { get; set; } = new();
         public AdherentBasicInfo? Adherent { get; set; }
     }
 

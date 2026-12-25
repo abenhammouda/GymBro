@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Users, ChevronRight, Search, UserCheck, PauseCircle, UserX, Edit3, Apple, FileText, Camera, BarChart2, CalendarDays, UserPlus, History } from 'lucide-react';
+import { Users, ChevronRight, Search, UserCheck, PauseCircle, UserX, Edit3, Apple, FileText, Camera, BarChart2, CalendarDays, UserPlus, History, MessageCircle } from 'lucide-react';
 import { clientService } from '../services/client.service';
 import type { ClientSummary, ClientProfile, CreateMacroPlanRequest } from '../services/client.service';
 import MainLayout from '../components/layout/MainLayout';
@@ -8,6 +8,7 @@ import ClientCalendar from '../components/clients/ClientCalendar';
 import InviteClientModal from '../components/clients/InviteClientModal';
 import PendingInvitations from '../components/clients/PendingInvitations';
 import SharedHistory from '../components/clients/SharedHistory';
+import { openChatWith } from '../components/ChatPopup/chat';
 import { invitationErrorCode, invitationError } from '../services/invitation.service';
 import toast, { Toaster } from 'react-hot-toast';
 import './ClientsPage.css';
@@ -287,6 +288,11 @@ const ClientsPage: React.FC = () => {
                                     </div>
                                     {/* Status quick-change */}
                                     <div className="profile-header-actions">
+                                        {(profile.status === 'Active' || profile.status === 'Paused') && (
+                                            <button className="btn btn--ghost" onClick={() => openChatWith(profile.adherent.adherentId)}>
+                                                <MessageCircle size={14} /> Écrire
+                                            </button>
+                                        )}
                                         {profile.status !== 'Active' && (
                                             <button className="btn btn--ghost" onClick={() => handleStatusChange(selectedId, 'Active')}>
                                                 <UserCheck size={14} /> Activer

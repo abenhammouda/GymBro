@@ -4,6 +4,8 @@
 
 export interface User {
     id: number;
+    name?: string; // renvoyé par l'API à la connexion
+    coachId?: number; // idem, pour un coach
     email: string;
     phoneNumber?: string;
     firstName: string;
@@ -213,6 +215,8 @@ export interface Conversation {
     participantName?: string;
     lastMessage?: Message;
     unreadCount?: number;
+    /** Faux quand le suivi est terminé : la conversation reste lisible. */
+    canWrite?: boolean;
 }
 
 export interface SendMessageRequest {
@@ -401,6 +405,11 @@ export interface ScheduledWorkoutSession {
     scheduledDate: string; // ISO date string
     scheduledTime?: string; // HH:mm format
     status: 'scheduled' | 'completed' | 'cancelled';
+    // Retour de l'adhérent, une fois la séance faite
+    durationMinutes?: number;
+    effort?: 'Easy' | 'Ok' | 'Hard';
+    adherentNote?: string;
+    sets?: { exerciseTemplateId: number; exerciseName: string; setNumber: number; weightKg?: number; reps?: number }[];
     workoutSession?: WorkoutSession;
     adherent?: AssignedClient;
 }

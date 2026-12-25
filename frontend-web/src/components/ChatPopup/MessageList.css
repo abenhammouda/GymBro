@@ -1,7 +1,8 @@
 .message-list {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    flex: 1;
+    min-height: 0;
 }
 
 /* Header */
@@ -133,4 +134,13 @@
 
 .message-list__message--own .message-list__message-read {
     color: rgba(255, 255, 255, 0.9);
+}
+
+.message-list__closed {
+    margin: 0;
+    padding: var(--spacing-md);
+    border-top: 1px solid var(--color-border-light);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    text-align: center;
 }

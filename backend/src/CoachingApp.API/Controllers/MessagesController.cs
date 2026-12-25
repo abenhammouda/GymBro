@@ -29,6 +29,7 @@ public class MessagesController : ControllerBase
         {
             var (userId, userType) = GetUserInfo();
             var conversations = await _messageService.GetConversationsAsync(userId, userType);
+            var unread = await _messageService.GetUnreadByConversationAsync(userId, userType);
 
             var result = conversations.Select(c => new
             {
@@ -37,23 +38,14 @@ public class MessagesController : ControllerBase
                 ParticipantName = userType == SenderType.Coach 
                     ? c.CoachClient.Adherent.Name 
                     : c.CoachClient.Coach.Name,
+                CanWrite = InvitationService.IsOngoing(c.CoachClient.Status),
                 LastMessage = c.Messages
                     .OrderByDescending(m => m.SentAt)
-                    .Select(m => new
-                    {
-                        m.MessageId,
-                        m.ConversationId,
-                        m.SenderId,
-                        SenderType = m.SenderType.ToString(),
-                        m.MessageText,
-                        m.IsRead,
-                        m.SentAt,
-                        m.ReadAt
-                    })
+                    .Select(MessageResponse.From)
                     .FirstOrDefault(),
-                UnreadCount = c.Messages.Count(m => !m.IsRead && m.SenderId != userId),
-                c.LastMessageAt,
-                c.CreatedAt
+                UnreadCount = unread.GetValueOrDefault(c.ConversationId),
+                LastMessageAt = c.LastMessageAt is { } last ? MessageResponse.Utc(last) : (DateTime?)null,
+                CreatedAt = MessageResponse.Utc(c.CreatedAt)
             });
 
             return Ok(result);
@@ -78,17 +70,7 @@ public class MessagesController : ControllerBase
             _logger.LogInformation($"Retrieved {messages.Count()} messages");
 
             // Map to DTOs to avoid circular references
-            var response = messages.Select(m => new MessageResponse
-            {
-                MessageId = m.MessageId,
-                ConversationId = m.ConversationId,
-                SenderId = m.SenderId,
-                SenderType = m.SenderType.ToString(),
-                MessageText = m.MessageText,
-                IsRead = m.IsRead,
-                SentAt = m.SentAt,
-                ReadAt = m.ReadAt
-            });
+            var response = messages.Select(MessageResponse.From);
 
             return Ok(response);
         }
@@ -121,20 +103,7 @@ public class MessagesController : ControllerBase
                 request.ConversationId,
                 request.MessageText);
 
-            // Map to DTO to avoid circular references
-            var response = new MessageResponse
-            {
-                MessageId = message.MessageId,
-                ConversationId = message.ConversationId,
-                SenderId = message.SenderId,
-                SenderType = message.SenderType.ToString(),
-                MessageText = message.MessageText,
-                IsRead = message.IsRead,
-                SentAt = message.SentAt,
-                ReadAt = message.ReadAt
-            };
-
-            return Ok(response);
+            return Ok(MessageResponse.From(message));
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -180,15 +149,35 @@ public class MessagesController : ControllerBase
         }
     }
 
+    /// <summary>Marque lus tous les messages reçus dans cette conversation.</summary>
+    [HttpPut("conversation/{conversationId}/read")]
+    public async Task<IActionResult> MarkConversationAsRead(int conversationId)
+    {
+        try
+        {
+            var (userId, userType) = GetUserInfo();
+            await _messageService.MarkConversationAsReadAsync(conversationId, userId, userType);
+            return NoContent();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(403, new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
     [HttpGet("unread-count")]
     public async Task<IActionResult> GetUnreadCount()
     {
         try
         {
             var (userId, userType) = GetUserInfo();
-            var count = await _messageService.GetUnreadCountAsync(userId, userType);
+            var unread = await _messageService.GetUnreadByConversationAsync(userId, userType);
 
-            return Ok(new { unreadCount = count });
+            return Ok(new { unreadCount = unread.Values.Sum() });
         }
         catch (Exception ex)
         {

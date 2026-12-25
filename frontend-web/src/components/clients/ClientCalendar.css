@@ -260,3 +260,11 @@
     font-weight: 600;
     color: #374151;
 }
+
+/* Retours de l'adhérent */
+.client-cal-event-done { font-size: 0.7rem; font-weight: 600; color: #256b2b; }
+.client-cal-feedback { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--color-border-light); border-radius: 8px; background: var(--color-bg-primary); color: var(--color-text-primary); font-size: 0.875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.client-cal-feedback h4 { margin: 0; font-size: 0.9375rem; }
+.client-cal-feedback strong, .client-cal-feedback span { display: block; }
+.client-cal-feedback p { margin: 4px 0; }
+.client-cal-feedback ul { margin: 4px 0 0; padding-left: 18px; }

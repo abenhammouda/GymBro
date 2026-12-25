@@ -21,6 +21,8 @@ public interface IAuthService
     Task<AuthResponse> GoogleLoginCoachAsync(string idToken);
     /// <summary>Inscription Google d'un coach ; refusée si un compte existe déjà.</summary>
     Task<AuthResponse> GoogleRegisterCoachAsync(GoogleRegisterCoachRequest request);
+    Task<AuthResponse> GoogleLoginAdherentAsync(string idToken);
+    Task<AuthResponse> GoogleRegisterAdherentAsync(GoogleRegisterAdherentRequest request);
 }
 
 public interface IEmailService

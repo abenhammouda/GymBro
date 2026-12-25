@@ -147,14 +147,16 @@ public class AuthController : ControllerBase
         }
     }
 
-    // ───────────── Google (coach) ─────────────
+    // ───────────── Google ─────────────
 
     [HttpPost("google/login")]
     public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest request)
     {
         try
         {
-            return Ok(await _authService.GoogleLoginCoachAsync(request.IdToken));
+            return Ok(request.UserType == "Adherent"
+                ? await _authService.GoogleLoginAdherentAsync(request.IdToken)
+                : await _authService.GoogleLoginCoachAsync(request.IdToken));
         }
         catch (AuthFlowException ex)
         {
@@ -181,6 +183,24 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error during Google registration");
+            return StatusCode(500, new { message = "An error occurred during registration" });
+        }
+    }
+
+    [HttpPost("google/register/adherent")]
+    public async Task<IActionResult> GoogleRegisterAdherent([FromBody] GoogleRegisterAdherentRequest request)
+    {
+        try
+        {
+            return Ok(await _authService.GoogleRegisterAdherentAsync(request));
+        }
+        catch (AuthFlowException ex)
+        {
+            return StatusCode(ex.StatusCode, new { code = ex.Code, message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error during Google adherent registration");
             return StatusCode(500, new { message = "An error occurred during registration" });
         }
     }

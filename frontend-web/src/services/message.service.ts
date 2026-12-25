@@ -26,6 +26,11 @@ class MessageService {
         }
     }
 
+    /** Marque lus tous les messages reçus dans cette conversation. */
+    async markConversationAsRead(conversationId: number): Promise<void> {
+        await api.put(`/messages/conversation/${conversationId}/read`);
+    }
+
     /**
      * Send a message (also broadcasts via SignalR)
      */

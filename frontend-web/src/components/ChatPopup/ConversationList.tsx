@@ -71,7 +71,7 @@ const ConversationList: React.FC<ConversationListProps> = ({ conversations, onSe
                                     ? truncateText(conversation.lastMessage.messageText, 50)
                                     : 'No messages yet'}
                             </span>
-                            {conversation.unreadCount && conversation.unreadCount > 0 && (
+                            {!!conversation.unreadCount && (
                                 <span className="conversation-list__unread-badge">
                                     {conversation.unreadCount}
                                 </span>

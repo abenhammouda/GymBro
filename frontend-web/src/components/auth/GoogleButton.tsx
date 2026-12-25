@@ -102,8 +102,8 @@ export const readGoogleProfile = (idToken: string): { name: string; email: strin
     }
 };
 
-export const AuthDivider: React.FC = () => (
-    <div className="google-auth__divider"><span>or</span></div>
+export const AuthDivider: React.FC<{ label?: string }> = ({ label = 'or' }) => (
+    <div className="google-auth__divider"><span>{label}</span></div>
 );
 
 export default GoogleButton;
