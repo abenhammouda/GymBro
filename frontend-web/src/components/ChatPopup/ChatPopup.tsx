@@ -46,9 +46,8 @@ const ChatPopup: React.FC = () => {
     const initializeChat = async () => {
         try {
             // Connect to SignalR
-            const token = authService.getToken();
-            if (token) {
-                await signalRService.connect(token);
+            if (authService.isAuthenticated()) {
+                await signalRService.connect();
                 setupSignalRListeners();
             }
 

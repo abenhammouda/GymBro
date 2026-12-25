@@ -6,6 +6,7 @@ import LoginPage from './pages/auth/LoginPage';
 import SignUpPage from './pages/auth/SignUpPage';
 import VerificationPage from './pages/auth/VerificationPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
+import InvitationPage from './pages/InvitationPage';
 import DashboardPage from './pages/DashboardPage';
 import ClientsPage from './pages/ClientsPage';
 import ExerciseLibraryPage from './pages/ExerciseLibraryPage';
@@ -29,6 +30,7 @@ function App() {
             <Route path="/signup" element={<SignUpPage />} />
             <Route path="/verify" element={<VerificationPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/invitation/:token" element={<InvitationPage />} />
 
             {/* Protected routes */}
             <Route

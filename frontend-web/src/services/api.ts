@@ -1,8 +1,9 @@
 import axios from 'axios';
+import { API_URL, renewSessionOn401 } from './session';
 
 // Create axios instance with base configuration
 const api = axios.create({
-    baseURL: 'http://localhost:5085/api',
+    baseURL: `${API_URL}/api`,
     timeout: 10000,
     withCredentials: true, // Required for CORS with credentials
     headers: {
@@ -25,52 +26,9 @@ api.interceptors.request.use(
     }
 );
 
-// Response interceptor - Handle errors and token refresh
-api.interceptors.response.use(
-    (response) => {
-        return response;
-    },
-    async (error) => {
-        const originalRequest = error.config;
-
-        // Handle 401 Unauthorized - Token expired
-        if (error.response?.status === 401 && !originalRequest._retry) {
-            originalRequest._retry = true;
-
-            try {
-                const refreshToken = localStorage.getItem('refreshToken');
-                if (refreshToken) {
-                    // Try to refresh the token
-                    const response = await axios.post('http://localhost:5085/api/auth/refresh', {
-                        refreshToken,
-                    });
-
-                    const { token, refreshToken: newRefreshToken } = response.data;
-
-                    // Update tokens
-                    localStorage.setItem('authToken', token);
-                    localStorage.setItem('refreshToken', newRefreshToken);
-
-                    // Retry the original request with new token
-                    if (originalRequest.headers) {
-                        originalRequest.headers.Authorization = `Bearer ${token}`;
-                    }
-                    return api(originalRequest);
-                }
-            } catch (refreshError) {
-                // Refresh failed - logout user
-                localStorage.removeItem('authToken');
-                localStorage.removeItem('refreshToken');
-                localStorage.removeItem('user');
-                window.location.href = '/login';
-                return Promise.reject(refreshError);
-            }
-        }
-
-        // Handle other errors
-        return Promise.reject(error);
-    }
-);
+// Session expirée : renouvelée automatiquement. Certaines pages appellent axios directement, d'où les deux.
+renewSessionOn401(api);
+renewSessionOn401(axios);
 
 export default api;
 

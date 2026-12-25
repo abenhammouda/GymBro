@@ -1,13 +1,13 @@
 import axios from 'axios';
 import api, { handleApiError } from './api';
+import { clearSession } from './session';
 import type {
     LoginRequest,
     RegisterCoachRequest,
     RegisterAdherentRequest,
     VerifyCodeRequest,
     SendVerificationCodeRequest,
-    AuthResponse,
-    RefreshTokenRequest
+    AuthResponse
 } from '../types';
 
 
@@ -163,33 +163,10 @@ class AuthService {
     }
 
     /**
-     * Refresh access token
-     */
-    async refreshToken(refreshToken: string): Promise<AuthResponse> {
-        try {
-            const response = await api.post<AuthResponse>('/auth/refresh-token', { refreshToken });
-
-            // Update tokens
-            if (response.data.accessToken) {
-                localStorage.setItem('authToken', response.data.accessToken);
-                localStorage.setItem('refreshToken', response.data.refreshToken);
-            }
-
-            return response.data;
-        } catch (error) {
-            throw new Error(handleApiError(error));
-        }
-    }
-
-    /**
      * Logout user
      */
     logout(): void {
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
-        localStorage.removeItem('user');
-        localStorage.removeItem('userType');
+        clearSession();
     }
 
     /**

@@ -18,71 +18,34 @@ public class CoachClientsController : ControllerBase
     private readonly ILogger<CoachClientsController> _logger;
     private readonly MacroPlanService _macroPlanService;
     private readonly WeeklyProgressService _weeklyProgressService;
+    private readonly AccessControlService _access;
+    private readonly InvitationService _invitations;
 
     public CoachClientsController(
         CoachingDbContext context,
         ILogger<CoachClientsController> logger,
         MacroPlanService macroPlanService,
-        WeeklyProgressService weeklyProgressService)
+        WeeklyProgressService weeklyProgressService,
+        AccessControlService access,
+        InvitationService invitations)
     {
         _context = context;
         _logger = logger;
         _macroPlanService = macroPlanService;
         _weeklyProgressService = weeklyProgressService;
+        _access = access;
+        _invitations = invitations;
     }
 
-    [HttpPost]
-    public async Task<IActionResult> CreateCoachClient([FromBody] CreateCoachClientRequest request)
-    {
-        try
-        {
-            var coach = await _context.Coaches.FindAsync(request.CoachId);
-            if (coach == null) return NotFound(new { message = "Coach not found" });
-
-            var adherent = await _context.Adherents.FindAsync(request.AdherentId);
-            if (adherent == null) return NotFound(new { message = "Adherent not found" });
-
-            var existing = await _context.CoachClients
-                .FirstOrDefaultAsync(cc => cc.CoachId == request.CoachId && cc.AdherentId == request.AdherentId);
-            if (existing != null)
-                return BadRequest(new { message = "Coach-Client relationship already exists" });
-
-            var coachClient = new CoachClient
-            {
-                CoachId = request.CoachId,
-                AdherentId = request.AdherentId,
-                Status = CoachClientStatus.Active,
-                StartDate = DateTime.UtcNow,
-                GoalSummary = request.GoalSummary,
-                Notes = request.Notes,
-                CreatedAt = DateTime.UtcNow
-            };
-
-            _context.CoachClients.Add(coachClient);
-            await _context.SaveChangesAsync();
-
-            return Ok(new
-            {
-                coachClientId = coachClient.CoachClientId,
-                coachId = coachClient.CoachId,
-                adherentId = coachClient.AdherentId,
-                status = coachClient.Status.ToString(),
-                message = "Coach-Client relationship created successfully"
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error creating CoachClient relationship");
-            return StatusCode(500, new { message = "An error occurred" });
-        }
-    }
-
+    /// <summary>Relations de la personne connectée, côté coach ou côté adhérent.</summary>
     [HttpGet]
     public async Task<IActionResult> GetCoachClients()
     {
         try
         {
+            int? coachId = AccessControlService.CoachId(User), adherentId = AccessControlService.AdherentId(User);
             var coachClients = await _context.CoachClients
+                .Where(cc => (coachId != null && cc.CoachId == coachId) || (adherentId != null && cc.AdherentId == adherentId))
                 .Include(cc => cc.Coach)
                 .Include(cc => cc.Adherent)
                 .Select(cc => new
@@ -111,6 +74,7 @@ public class CoachClientsController : ControllerBase
     /// Retourne les clients du coach connecté, filtrés par statut.
     /// ?status=Active | Paused | Inactive | (vide = tous)
     /// </summary>
+    [Authorize(Roles = "Coach")]
     [HttpGet("my-clients")]
     public async Task<IActionResult> GetMyClients([FromQuery] string? status = null)
     {
@@ -144,7 +108,7 @@ public class CoachClientsController : ControllerBase
                     StartDate = cc.StartDate,
                     EndDate = cc.EndDate,
                     GoalSummary = cc.GoalSummary,
-                    LastWeight = cc.Adherent.InitialWeight,
+                    LastWeight = cc.HistorySharedUntil == null || cc.ShareMeasures ? cc.Adherent.InitialWeight : null,
                     NutritionGoal = cc.Adherent.NutritionGoal.HasValue
                         ? cc.Adherent.NutritionGoal.Value.ToString()
                         : null,
@@ -162,11 +126,14 @@ public class CoachClientsController : ControllerBase
     }
 
     /// <summary>
-    /// Profil complet d'un client : infos intake, progrès hebdo, macros.
+    /// Profil complet d'un client : infos intake, progrès hebdo, macros. Réservé à son coach (contient ses notes privées).
     /// </summary>
+    [Authorize(Roles = "Coach")]
     [HttpGet("{coachClientId}/profile")]
     public async Task<IActionResult> GetClientProfile(int coachClientId)
     {
+        if (!await _access.CanAccessRelationAsync(User, coachClientId)) return NotFound(new { message = "Client introuvable" });
+
         try
         {
             var cc = await _context.CoachClients
@@ -182,6 +149,9 @@ public class CoachClientsController : ControllerBase
 
             var currentMacros = await _macroPlanService.GetCurrentMacroPlanAsync(coachClientId);
             var weeklyProgress = await _weeklyProgressService.GetWeeklyProgressAsync(coachClientId);
+            // Données d'avant ce coach : seulement ce que l'adhérent a choisi de partager (B-011).
+            var pastWeight = cc.HistorySharedUntil == null || cc.ShareMeasures;
+            var pastPhotos = cc.HistorySharedUntil == null || cc.SharePhotos;
 
             var profile = new ClientProfileDto
             {
@@ -194,6 +164,7 @@ public class CoachClientsController : ControllerBase
                 InactiveReason = cc.InactiveReason,
                 CurrentMacroPlan = currentMacros,
                 WeeklyProgress = weeklyProgress,
+                SharedHistory = await _invitations.GetSharedHistoryAsync(cc),
                 Adherent = new AdherentIntakeDto
                 {
                     AdherentId = adherent.AdherentId,
@@ -203,10 +174,10 @@ public class CoachClientsController : ControllerBase
                     Age = age,
                     Gender = adherent.Gender,
                     Height = adherent.Height,
-                    InitialWeight = adherent.InitialWeight,
+                    InitialWeight = pastWeight ? adherent.InitialWeight : null,
                     WorkNature = adherent.WorkNature?.ToString(),
                     GoalType = adherent.GoalType?.ToString(),
-                    IntakePhotos = adherent.IntakePhotos.Select(p => new IntakePhotoDto
+                    IntakePhotos = adherent.IntakePhotos.Where(p => pastPhotos || p.UploadedAt >= cc.HistorySharedUntil).Select(p => new IntakePhotoDto
                     {
                         IntakePhotoId = p.IntakePhotoId,
                         PhotoUrl = p.PhotoUrl,
@@ -227,9 +198,12 @@ public class CoachClientsController : ControllerBase
     /// <summary>
     /// Le coach change le statut d'un client (Actif / En Pause / Inactif).
     /// </summary>
+    [Authorize(Roles = "Coach")]
     [HttpPatch("{coachClientId}/status")]
     public async Task<IActionResult> UpdateClientStatus(int coachClientId, [FromBody] UpdateClientStatusRequest request)
     {
+        if (!await _access.CanAccessRelationAsync(User, coachClientId)) return NotFound(new { message = "Client introuvable" });
+
         try
         {
             var cc = await _context.CoachClients.FindAsync(coachClientId);
@@ -237,6 +211,13 @@ public class CoachClientsController : ControllerBase
 
             if (!Enum.TryParse<CoachClientStatus>(request.Status, true, out var newStatus))
                 return BadRequest(new { message = "Statut invalide. Valeurs acceptées: Active, Paused, Inactive" });
+
+            if (InvitationService.IsOngoing(newStatus) && !InvitationService.IsOngoing(cc.Status))
+            {
+                await _invitations.EnsureCanResumeAsync(cc);
+                cc.EndDate = null;
+                cc.InactiveReason = null;
+            }
 
             cc.Status = newStatus;
             if (newStatus == CoachClientStatus.Inactive)
@@ -248,6 +229,10 @@ public class CoachClientsController : ControllerBase
             await _context.SaveChangesAsync();
             return Ok(new { message = "Statut mis à jour", status = cc.Status.ToString() });
         }
+        catch (InvitationException ex)
+        {
+            return StatusCode(ex.Status, new { code = ex.Code, message = ex.Message });
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error updating client status {CoachClientId}", coachClientId);
@@ -255,12 +240,3 @@ public class CoachClientsController : ControllerBase
         }
     }
 }
-
-public class CreateCoachClientRequest
-{
-    public int CoachId { get; set; }
-    public int AdherentId { get; set; }
-    public string? GoalSummary { get; set; }
-    public string? Notes { get; set; }
-}
-

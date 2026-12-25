@@ -30,6 +30,8 @@ public interface IEmailService
     /// <summary>Bienvenue après une inscription Google : explique la connexion Google et le mot de passe facultatif.</summary>
     Task<bool> SendGoogleWelcomeEmailAsync(string email, string name);
     Task<bool> SendPasswordResetEmailAsync(string email, string code, string name);
+    /// <summary>Invitation d'un adhérent par son coach (B-011).</summary>
+    Task<bool> SendInvitationEmailAsync(string email, string firstName, string coachName, string url, string? message);
 }
 
 public interface ISmsService

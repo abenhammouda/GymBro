@@ -12,11 +12,13 @@ namespace CoachingApp.API.Controllers;
 public class MacroPlansController : ControllerBase
 {
     private readonly MacroPlanService _service;
+    private readonly AccessControlService _access;
     private readonly ILogger<MacroPlansController> _logger;
 
-    public MacroPlansController(MacroPlanService service, ILogger<MacroPlansController> logger)
+    public MacroPlansController(MacroPlanService service, AccessControlService access, ILogger<MacroPlansController> logger)
     {
         _service = service;
+        _access = access;
         _logger = logger;
     }
 
@@ -24,6 +26,8 @@ public class MacroPlansController : ControllerBase
     [HttpGet("{coachClientId}/current")]
     public async Task<IActionResult> GetCurrentPlan(int coachClientId)
     {
+        if (!await _access.CanAccessRelationAsync(User, coachClientId)) return NotFound(new { message = "Client introuvable" });
+
         try
         {
             var plan = await _service.GetCurrentMacroPlanAsync(coachClientId);
@@ -42,6 +46,8 @@ public class MacroPlansController : ControllerBase
     [HttpGet("{coachClientId}/history")]
     public async Task<IActionResult> GetHistory(int coachClientId)
     {
+        if (!await _access.CanAccessRelationAsync(User, coachClientId)) return NotFound(new { message = "Client introuvable" });
+
         try
         {
             var history = await _service.GetMacroPlanHistoryAsync(coachClientId);
@@ -58,9 +64,12 @@ public class MacroPlansController : ControllerBase
     /// Crée un nouveau plan de macros (clôture automatiquement le plan actif précédent).
     /// Réservé au coach.
     /// </summary>
+    [Authorize(Roles = "Coach")]
     [HttpPost]
     public async Task<IActionResult> CreatePlan([FromBody] CreateMacroPlanRequest request)
     {
+        if (!await _access.CanAccessRelationAsync(User, request.CoachClientId)) return NotFound(new { message = "Client introuvable" });
+
         try
         {
             var plan = await _service.CreateMacroPlanAsync(request);

@@ -74,6 +74,21 @@ public class EmailService : IEmailService
                <p style='color: #666; font-size: 12px;'>Si vous n'avez rien demandé, ignorez cet e-mail : votre mot de passe ne change pas.</p>",
             $"Bonjour {name},\n\nVotre code pour choisir un nouveau mot de passe : {code}\n\nCe code expire dans 10 minutes. Si vous n'avez rien demandé, ignorez cet e-mail.");
 
+    public Task<bool> SendInvitationEmailAsync(string email, string firstName, string coachName, string url, string? message)
+    {
+        // Pas de retour à la ligne dans l'objet, quel que soit le nom saisi par le coach.
+        var subject = $"{coachName.ReplaceLineEndings(" ")} t'invite sur CoachFlow";
+        var quote = message == null ? "" : $"<p style='padding: 12px 16px; background-color: #f4f4f4; border-radius: 8px;'>« {Html(message)} »</p>";
+        return SendAsync(email, firstName, subject,
+            $@"<h2 style='color: #333;'>{Html(firstName)}, ton coach t'attend</h2>
+               <p>{Html(coachName)} t'invite à suivre ton programme sur CoachFlow.</p>
+               {quote}
+               <p style='margin: 28px 0;'><a href='{Html(url)}' style='background-color: #2f6fb7; color: #ffffff; padding: 14px 24px; border-radius: 8px; text-decoration: none; font-weight: bold;'>Voir l'invitation</a></p>
+               <p style='color: #666;'>Ce lien est valable 7 jours et ne sert qu'une fois. Rien ne démarre sans ton accord.</p>
+               <p style='color: #666; font-size: 12px;'>Si tu ne connais pas cette personne, ignore cet e-mail.</p>",
+            $"{firstName}, ton coach t'attend\n\n{coachName} t'invite à suivre ton programme sur CoachFlow.\n\n{(message == null ? "" : $"« {message} »\n\n")}Voir l'invitation : {url}\n\nCe lien est valable 7 jours et ne sert qu'une fois. Rien ne démarre sans ton accord.\nSi tu ne connais pas cette personne, ignore cet e-mail.");
+    }
+
     private static string Html(string value) => WebUtility.HtmlEncode(value);
 
     private static string CodeBlock(string code) =>

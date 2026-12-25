@@ -86,6 +86,13 @@ export interface ClientProfile {
     currentMacroPlan?: MacroPlan;
     weeklyProgress: WeeklyProgress[];
     adherent: AdherentIntake;
+    /** Suivi d'avant ce coach, si l'adhérent en a partagé une partie (B-011). */
+    sharedHistory?: SharedHistory;
+}
+
+export interface SharedHistory {
+    progress: { date: string; weight?: number; photos: ProgressPhoto[] }[];
+    sessions: { date: string; name: string }[];
 }
 
 export interface CreateMacroPlanRequest {

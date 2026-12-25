@@ -19,6 +19,13 @@ public sealed class FakeEmailService : IEmailService
         GoogleWelcomes.Add((email, name));
         return Task.FromResult(true);
     }
+    public List<(string Email, string Url, string? Message)> Invitations { get; } = new();
+    public Task<bool> SendInvitationEmailAsync(string email, string firstName, string coachName, string url, string? message)
+    {
+        Invitations.Add((email, url, message));
+        return Task.FromResult(true);
+    }
+
     public Task<bool> SendPasswordResetEmailAsync(string email, string code, string name)
     {
         ResetCodes.Add((email, code));

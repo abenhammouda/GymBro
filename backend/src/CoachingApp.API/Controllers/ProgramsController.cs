@@ -8,15 +8,17 @@ namespace CoachingApp.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Roles = "Coach")]
 public class ProgramsController : ControllerBase
 {
     private readonly ProgramTemplateService _service;
+    private readonly AccessControlService _access;
     private readonly ILogger<ProgramsController> _logger;
 
-    public ProgramsController(ProgramTemplateService service, ILogger<ProgramsController> logger)
+    public ProgramsController(ProgramTemplateService service, AccessControlService access, ILogger<ProgramsController> logger)
     {
         _service = service;
+        _access = access;
         _logger = logger;
     }
 
@@ -39,6 +41,8 @@ public class ProgramsController : ControllerBase
     [HttpGet("{id}")]
     public async Task<ActionResult<ProgramResponse>> GetProgram(int id)
     {
+        if (!await _access.OwnsProgramAsync(User, id)) return NotFound();
+
         try
         {
             var program = await _service.GetProgramTemplateByIdAsync(id);
@@ -80,6 +84,8 @@ public class ProgramsController : ControllerBase
         [FromForm] UpdateProgramRequest request,
         [FromForm] IFormFile? imageFile)
     {
+        if (!await _access.OwnsProgramAsync(User, id)) return NotFound();
+
         try
         {
             var program = await _service.UpdateProgramTemplateAsync(id, request, imageFile);
@@ -99,6 +105,8 @@ public class ProgramsController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteProgram(int id)
     {
+        if (!await _access.OwnsProgramAsync(User, id)) return NotFound();
+
         try
         {
             await _service.DeleteProgramTemplateAsync(id);

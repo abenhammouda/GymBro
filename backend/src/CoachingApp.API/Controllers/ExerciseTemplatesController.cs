@@ -8,20 +8,23 @@ namespace CoachingApp.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize]
+    [Authorize(Roles = "Coach")]
     public class ExerciseTemplatesController : ControllerBase
     {
         private readonly ExerciseTemplateService _service;
         private readonly VideoImportService _videoImportService;
+        private readonly AccessControlService _access;
         private readonly ILogger<ExerciseTemplatesController> _logger;
 
         public ExerciseTemplatesController(
             ExerciseTemplateService service,
             VideoImportService videoImportService,
+            AccessControlService access,
             ILogger<ExerciseTemplatesController> logger)
         {
             _service = service;
             _videoImportService = videoImportService;
+            _access = access;
             _logger = logger;
         }
 
@@ -44,6 +47,8 @@ namespace CoachingApp.API.Controllers
         [HttpGet("{id}")]
         public async Task<ActionResult<ExerciseTemplateResponse>> GetExerciseTemplate(int id)
         {
+            if (!await _access.OwnsExercisesAsync(User, [id])) return NotFound();
+
             try
             {
                 var template = await _service.GetExerciseTemplateByIdAsync(id);
@@ -85,6 +90,8 @@ namespace CoachingApp.API.Controllers
             [FromForm] UpdateExerciseTemplateRequest request,
             [FromForm] IFormFile? videoFile)
         {
+            if (!await _access.OwnsExercisesAsync(User, [id])) return NotFound();
+
             try
             {
                 var template = await _service.UpdateExerciseTemplateAsync(id, request, videoFile);
@@ -104,6 +111,8 @@ namespace CoachingApp.API.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteExerciseTemplate(int id)
         {
+            if (!await _access.OwnsExercisesAsync(User, [id])) return NotFound();
+
             try
             {
                 await _service.DeleteExerciseTemplateAsync(id);
@@ -123,7 +132,6 @@ namespace CoachingApp.API.Controllers
         /// <summary>
         /// Import a single video (YouTube URL or uploaded file) with AI detection.
         /// </summary>
-        [Authorize(Roles = "Coach")]
         [HttpPost("import-video")]
         [RequestSizeLimit(600_000_000)] // 600MB max
         public async Task<ActionResult<VideoImportResult>> ImportVideo(
@@ -182,7 +190,6 @@ namespace CoachingApp.API.Controllers
         /// List all videos from a YouTube channel/playlist (no download, fast).
         /// Used by the frontend to preview videos before importing.
         /// </summary>
-        [Authorize(Roles = "Coach")]
         [HttpPost("list-channel")]
         public async Task<ActionResult<List<ChannelVideoInfo>>> ListChannelVideos([FromBody] VideoImportRequest request)
         {

@@ -1,6 +1,7 @@
 using CoachingApp.Core.DTOs;
 using CoachingApp.Core.Enums;
 using CoachingApp.Core.Interfaces;
+using CoachingApp.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -94,7 +95,7 @@ public class MessagesController : ControllerBase
         catch (UnauthorizedAccessException ex)
         {
             _logger.LogWarning(ex, $"Unauthorized access to conversation {conversationId}");
-            return Unauthorized(new { message = ex.Message });
+            return StatusCode(403, new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -137,7 +138,11 @@ public class MessagesController : ControllerBase
         }
         catch (UnauthorizedAccessException ex)
         {
-            return Unauthorized(new { message = ex.Message });
+            return StatusCode(403, new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(new { message = ex.Message });
         }
         catch (ArgumentException ex)
         {
@@ -162,7 +167,7 @@ public class MessagesController : ControllerBase
         }
         catch (UnauthorizedAccessException ex)
         {
-            return Unauthorized(new { message = ex.Message });
+            return StatusCode(403, new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -195,10 +200,19 @@ public class MessagesController : ControllerBase
     [HttpPost("conversation")]
     public async Task<IActionResult> GetOrCreateConversation([FromBody] CreateConversationRequest request)
     {
+        if (AccessControlService.CoachId(User) != request.CoachId && AccessControlService.AdherentId(User) != request.AdherentId)
+            return Forbid();
+
         try
         {
             var conversation = await _messageService.GetOrCreateConversationAsync(request.CoachId, request.AdherentId);
-            return Ok(conversation);
+            return Ok(new
+            {
+                conversation.ConversationId,
+                conversation.CoachClientId,
+                conversation.LastMessageAt,
+                conversation.CreatedAt
+            });
         }
         catch (InvalidOperationException ex)
         {

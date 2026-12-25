@@ -20,6 +20,7 @@ public class MuscleGroupImagesController : ControllerBase
         _logger = logger;
     }
 
+    [Authorize(Roles = "Coach")]
     [HttpPost("fetch")]
     public async Task<IActionResult> FetchImages()
     {

@@ -79,3 +79,31 @@ Modèle d'un besoin :
 - **Valeur client** : l'adhérent rejoint son coach sans créer de mot de passe.
 - **Coût de fonctionnement estimé** : nul côté services. Coût de mise en œuvre plus élevé : identifiants Google Android, iOS et web, version de développement de l'app (ne marche pas dans Expo Go).
 - **Description** : boutons Google et Apple dans l'app Expo, même logique de rattachement que B-008. « Se connecter avec Apple » est requis par la règle 4.8 de l'App Store dès qu'on propose Google sur iOS. Dépend de B-008 (vérification du jeton côté serveur).
+
+## B-010 — Accès réservé au coach et à l'adhérent concernés
+- **Statut** : en cours (validé par le propriétaire et développé le 25/12/2026 ; reste : essai par le propriétaire)
+- **Source** : constat technique du 25/12/2026. `GET /api/coachclients` renvoie toutes les relations avec les noms à tout utilisateur connecté ; création d'une relation, changement de statut et fiche client ne vérifient pas que l'appelant est concerné.
+- **Valeur client** : les données de santé, photos et messages ne sont visibles que par l'adhérent et son coach.
+- **Coût de fonctionnement estimé** : nul.
+- **Description** : sur chaque route qui reçoit un `coachClientId`, un `adherentId` ou un `coachId`, lire l'identité dans le token et vérifier la relation (fiche client, statut, plan macro, bilans, séances et repas planifiés, conversations SignalR comprises). Revoir aussi les routes ouvertes sans connexion (`DebugController`, `FoodCheckController`). Un accès non autorisé répond 403 ou 404. Tests pour chaque route.
+
+## B-011 — Invitation d'un adhérent par son coach
+- **Statut** : en cours (validé par le propriétaire et développé le 25/12/2026 ; reste : essai par le propriétaire)
+- **Source** : demande du propriétaire du projet (25/12/2026). Maquettes : « CoachFlow, écrans adhérent », parties 1 et 4.
+- **Valeur client** : l'adhérent rejoint son coach en quelques clics, et rien ne démarre sans son accord.
+- **Coût de fonctionnement estimé** : un e-mail par invitation, gratuit au volume attendu. Le partage du lien par WhatsApp ou SMS se fait depuis le téléphone du coach, sans coût.
+- **Description** : le coach envoie un lien par e-mail ou le copie. Lien valable 7 jours, utilisable une fois, annulable tant qu'il n'est pas accepté. La relation démarre à l'acceptation. Un adhérent n'a qu'un seul coach actif (contrainte aussi en base) : pour en rejoindre un autre, il termine d'abord avec le premier. Il choisit ce qu'il partage avec le nouveau coach (poids et mesures, séances, photos) ; ses anciens messages ne sont jamais partagés, et l'ancien coach ne sait pas qui est le nouveau. L'acceptation respecte la limite de clients du palier (B-003). Dépend de B-010.
+
+## B-012 — Espace web de l'adhérent
+- **Statut** : proposé (maquettes montrées au propriétaire le 25/12/2026)
+- **Source** : demande du propriétaire du projet (25/12/2026) : le web d'abord, le mobile des coachs et des adhérents plus tard.
+- **Valeur client** : l'adhérent suit son programme, ses repas et ses progrès depuis un navigateur, sans installer d'application.
+- **Coût de fonctionnement estimé** : pas d'IA. Stockage des photos de suivi à plafonner (voir B-004).
+- **Description** : accueil, programme, séance en cours et terminée, repas à cocher, suivi (poids, mesures, photos), bilan de la semaine, messages, page « Mon coach ». Un adhérent n'écrit qu'à son coach actif, jamais à un autre adhérent. Écrans utilisables sur téléphone. Dépend de B-010 et B-011.
+
+## B-013 — Fin du suivi et archivage
+- **Statut** : proposé (règles validées par le propriétaire le 25/12/2026)
+- **Source** : demande du propriétaire du projet (25/12/2026) : la relation peut s'arrêter à la fin du programme.
+- **Valeur client** : une fin claire pour les deux, et l'adhérent ne perd pas son historique.
+- **Coût de fonctionnement estimé** : un ou deux e-mails de rappel par fin de programme, gratuit au volume attendu.
+- **Description** : le coach ou l'adhérent peut arrêter à tout moment, après confirmation. À la fin du programme, l'adhérent choisit de continuer ou de terminer ; sans réponse, le suivi s'arrête 7 jours après, avec un rappel. La relation est archivée, pas supprimée : l'adhérent garde son historique, la conversation devient lisible seulement, et l'ancien coach perd l'accès aux photos et aux mesures. Dépend de B-010.

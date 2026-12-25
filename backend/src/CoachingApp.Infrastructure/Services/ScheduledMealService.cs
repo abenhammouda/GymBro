@@ -15,7 +15,7 @@ namespace CoachingApp.Infrastructure.Services
             _context = context;
         }
 
-        public async Task<List<ScheduledMealResponse>> GetScheduledMealsByAdherentAsync(int adherentId)
+        public async Task<List<ScheduledMealResponse>> GetScheduledMealsByAdherentAsync(int adherentId, int? coachId = null)
         {
             var meals = await _context.ScheduledMeals
                 .Include(sm => sm.Meal)
@@ -24,7 +24,7 @@ namespace CoachingApp.Infrastructure.Services
                 .Include(sm => sm.Override)
                     .ThenInclude(o => o!.ReplacementMeal)
                         .ThenInclude(rm => rm!.Ingredients)
-                .Where(sm => sm.AdherentId == adherentId)
+                .Where(sm => sm.AdherentId == adherentId && (coachId == null || sm.Meal.MealTab.CoachId == coachId))
                 .OrderBy(sm => sm.ScheduledDate)
                 .ThenBy(sm => sm.ScheduledTime)
                 .ToListAsync();
@@ -154,6 +154,21 @@ namespace CoachingApp.Infrastructure.Services
             meal.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+
+            return (await GetScheduledMealByIdAsync(scheduledMealId))!;
+        }
+
+        public async Task<ScheduledMealResponse> UpdateScheduledMealStatusAsync(int scheduledMealId, string? status)
+        {
+            var item = await _context.ScheduledMeals.FirstOrDefaultAsync(x => x.ScheduledMealId == scheduledMealId)
+                ?? throw new KeyNotFoundException($"ScheduledMeal {scheduledMealId} not found");
+
+            if (!string.IsNullOrEmpty(status))
+            {
+                item.Status = status;
+                item.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+            }
 
             return (await GetScheduledMealByIdAsync(scheduledMealId))!;
         }

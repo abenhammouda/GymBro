@@ -1,10 +1,12 @@
 import * as signalR from '@microsoft/signalr';
+import { API_URL, getFreshToken } from './session';
 
 class SignalRService {
     private connection: signalR.HubConnection | null = null;
     private isConnecting = false;
+    private joined = new Set<number>();
 
-    async connect(token: string): Promise<void> {
+    async connect(): Promise<void> {
         // If already connected or connecting, don't try again
         if (this.connection?.state === signalR.HubConnectionState.Connected) {
             console.log('SignalR already connected');
@@ -25,13 +27,9 @@ class SignalRService {
                 this.connection = null;
             }
 
-            const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5085';
-            console.log('SignalR connecting to:', `${apiUrl}/hubs/message`);
-            console.log('Token available:', !!token);
-
             this.connection = new signalR.HubConnectionBuilder()
-                .withUrl(`${apiUrl}/hubs/message`, {
-                    accessTokenFactory: () => token,
+                .withUrl(`${API_URL}/hubs/message`, {
+                    accessTokenFactory: getFreshToken, // jeton renouvelé aussi à la reconnexion
                     skipNegotiation: false,
                     transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.ServerSentEvents | signalR.HttpTransportType.LongPolling
                 })
@@ -45,6 +43,10 @@ class SignalRService {
 
             this.connection.onreconnected(() => {
                 console.log('SignalR reconnected');
+                // Le serveur voit une nouvelle connexion : il faut rouvrir la conversation.
+                this.joined.forEach((id) => {
+                    this.joinConversation(id).catch((error) => console.error('SignalR rejoin error:', error));
+                });
             });
 
             // Handle errors from server
@@ -69,6 +71,7 @@ class SignalRService {
     }
 
     async disconnect(): Promise<void> {
+        this.joined.clear();
         if (this.connection) {
             await this.connection.stop();
             this.connection = null;
@@ -92,9 +95,11 @@ class SignalRService {
 
     async joinConversation(conversationId: number): Promise<void> {
         await this.invoke('JoinConversation', conversationId);
+        this.joined.add(conversationId);
     }
 
     async leaveConversation(conversationId: number): Promise<void> {
+        this.joined.delete(conversationId);
         await this.invoke('LeaveConversation', conversationId);
     }
 

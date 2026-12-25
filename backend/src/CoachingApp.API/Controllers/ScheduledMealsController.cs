@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CoachingApp.Core.DTOs;
 using CoachingApp.Core.Interfaces;
+using CoachingApp.Infrastructure.Services;
 using System.Security.Claims;
 
 namespace CoachingApp.API.Controllers
@@ -12,10 +13,12 @@ namespace CoachingApp.API.Controllers
     public class ScheduledMealsController : ControllerBase
     {
         private readonly IScheduledMealService _service;
+        private readonly AccessControlService _access;
 
-        public ScheduledMealsController(IScheduledMealService service)
+        public ScheduledMealsController(IScheduledMealService service, AccessControlService access)
         {
             _service = service;
+            _access = access;
         }
 
         private int GetCoachId()
@@ -27,9 +30,11 @@ namespace CoachingApp.API.Controllers
         [HttpGet("client/{adherentId}")]
         public async Task<ActionResult<List<ScheduledMealResponse>>> GetClientScheduledMeals(int adherentId)
         {
+            if (!await _access.CanAccessAdherentAsync(User, adherentId)) return NotFound(new { message = "Client introuvable" });
+
             try
             {
-                var meals = await _service.GetScheduledMealsByAdherentAsync(adherentId);
+                var meals = await _service.GetScheduledMealsByAdherentAsync(adherentId, AccessControlService.CoachId(User));
                 return Ok(meals);
             }
             catch (Exception ex)
@@ -38,6 +43,7 @@ namespace CoachingApp.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Coach")]
         [HttpGet("coach")]
         public async Task<ActionResult<List<ScheduledMealResponse>>> GetCoachScheduledMeals(
             [FromQuery] DateTime? startDate = null,
@@ -58,6 +64,8 @@ namespace CoachingApp.API.Controllers
         [HttpGet("{id}")]
         public async Task<ActionResult<ScheduledMealResponse>> GetScheduledMeal(int id)
         {
+            if (!await _access.CanAccessScheduledMealAsync(User, id)) return NotFound(new { message = "Repas introuvable" });
+
             try
             {
                 var meal = await _service.GetScheduledMealByIdAsync(id);
@@ -75,10 +83,14 @@ namespace CoachingApp.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Coach")]
         [HttpPost]
         public async Task<ActionResult<ScheduledMealResponse>> CreateScheduledMeal(
             [FromBody] CreateScheduledMealRequest request)
         {
+            if (!await _access.OwnsMealAsync(User, request.MealId)) return NotFound(new { message = "Repas introuvable" });
+            if (!await _access.CoachHasClientsAsync(User, [request.AdherentId])) return NotFound(new { message = "Client introuvable" });
+
             try
             {
                 var meal = await _service.CreateScheduledMealAsync(request);
@@ -99,9 +111,14 @@ namespace CoachingApp.API.Controllers
             int id,
             [FromBody] UpdateScheduledMealRequest request)
         {
+            if (!await _access.CanAccessScheduledMealAsync(User, id)) return NotFound(new { message = "Repas introuvable" });
+
             try
             {
-                var meal = await _service.UpdateScheduledMealAsync(id, request);
+                // L'adhérent coche ce qu'il a fait ; seul son coach déplace la date ou l'heure.
+                var meal = AccessControlService.AdherentId(User) != null
+                    ? await _service.UpdateScheduledMealStatusAsync(id, request.Status)
+                    : await _service.UpdateScheduledMealAsync(id, request);
                 return Ok(meal);
             }
             catch (KeyNotFoundException ex)
@@ -114,9 +131,12 @@ namespace CoachingApp.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Coach")]
         [HttpDelete("{id}")]
         public async Task<ActionResult> DeleteScheduledMeal(int id)
         {
+            if (!await _access.CanAccessScheduledMealAsync(User, id)) return NotFound(new { message = "Repas introuvable" });
+
             try
             {
                 var result = await _service.DeleteScheduledMealAsync(id);
@@ -130,9 +150,14 @@ namespace CoachingApp.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Coach")]
         [HttpPost("{id}/override")]
         public async Task<ActionResult<MealOverrideInfo>> CreateOverride(int id, [FromBody] CreateMealOverrideRequest request)
         {
+            if (!await _access.CanAccessScheduledMealAsync(User, id)) return NotFound(new { message = "Repas introuvable" });
+            if (request.ReplacementMealId is int mealId && !await _access.OwnsMealAsync(User, mealId))
+                return NotFound(new { message = "Repas de remplacement introuvable" });
+
             try
             {
                 var result = await _service.CreateOverrideAsync(id, request);
@@ -144,9 +169,12 @@ namespace CoachingApp.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Coach")]
         [HttpDelete("{id}/override")]
         public async Task<ActionResult> DeleteOverride(int id)
         {
+            if (!await _access.CanAccessScheduledMealAsync(User, id)) return NotFound(new { message = "Repas introuvable" });
+
             try
             {
                 var result = await _service.DeleteOverrideAsync(id);

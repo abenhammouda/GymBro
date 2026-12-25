@@ -13,10 +13,12 @@ namespace CoachingApp.API.Controllers;
 public class MealsController : ControllerBase
 {
     private readonly MealService _mealService;
+    private readonly AccessControlService _access;
 
-    public MealsController(MealService mealService)
+    public MealsController(MealService mealService, AccessControlService access)
     {
         _mealService = mealService;
+        _access = access;
     }
 
     private int GetCoachId()
@@ -30,6 +32,8 @@ public class MealsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<MealResponse>>> GetMeals([FromQuery] int tabId)
     {
+        if (!await _access.OwnsMealTabAsync(User, tabId)) return NotFound();
+
         var meals = await _mealService.GetMealsByTabAsync(tabId);
         return Ok(meals);
     }
@@ -49,6 +53,8 @@ public class MealsController : ControllerBase
             if (request == null)
                 return BadRequest("Invalid meal data");
 
+            if (!await _access.OwnsMealTabAsync(User, request.MealTabId)) return NotFound();
+
             var meal = await _mealService.CreateMealAsync(request, imageFile, GetCoachId());
             return CreatedAtAction(nameof(GetMeals), new { tabId = meal.MealTabId }, meal);
         }
@@ -64,6 +70,8 @@ public class MealsController : ControllerBase
         [FromForm] string mealData,
         [FromForm] IFormFile? imageFile)
     {
+        if (!await _access.OwnsMealAsync(User, id)) return NotFound();
+
         try
         {
             var request = JsonSerializer.Deserialize<UpdateMealRequest>(mealData, new JsonSerializerOptions
@@ -90,6 +98,8 @@ public class MealsController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteMeal(int id)
     {
+        if (!await _access.OwnsMealAsync(User, id)) return NotFound();
+
         var result = await _mealService.DeleteMealAsync(id);
 
         if (!result)
@@ -113,6 +123,8 @@ public class MealsController : ControllerBase
     [HttpPost("{id}/calculate-macros")]
     public async Task<ActionResult<MealResponse>> CalculateMacros(int id)
     {
+        if (!await _access.OwnsMealAsync(User, id)) return NotFound();
+
         try
         {
             var meal = await _mealService.CalculateMacrosAsync(id, GetCoachId());
@@ -128,6 +140,8 @@ public class MealsController : ControllerBase
     [HttpPut("{id}/ingredients/{ingredientId}/macros")]
     public async Task<ActionResult<MealResponse>> SetIngredientMacros(int id, int ingredientId, [FromBody] ManualMacrosDto dto)
     {
+        if (!await _access.OwnsMealAsync(User, id)) return NotFound();
+
         try
         {
             var meal = await _mealService.SetIngredientMacrosAsync(id, ingredientId, dto);

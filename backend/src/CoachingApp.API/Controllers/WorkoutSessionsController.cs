@@ -14,10 +14,12 @@ namespace CoachingApp.API.Controllers
     public class WorkoutSessionsController : ControllerBase
     {
         private readonly WorkoutSessionService _workoutSessionService;
+        private readonly AccessControlService _access;
 
-        public WorkoutSessionsController(WorkoutSessionService workoutSessionService)
+        public WorkoutSessionsController(WorkoutSessionService workoutSessionService, AccessControlService access)
         {
             _workoutSessionService = workoutSessionService;
+            _access = access;
         }
 
         [HttpGet]
@@ -31,6 +33,8 @@ namespace CoachingApp.API.Controllers
         [HttpGet("{id}")]
         public async Task<ActionResult<WorkoutSessionResponse>> GetWorkoutSession(int id)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, id)) return NotFound();
+
             var session = await _workoutSessionService.GetWorkoutSessionByIdAsync(id);
             
             if (session == null)
@@ -60,6 +64,9 @@ namespace CoachingApp.API.Controllers
                 {
                     PropertyNameCaseInsensitive = true
                 }) ?? new List<CreateWorkoutSessionExerciseRequest>();
+
+                if (!await _access.OwnsExercisesAsync(User, exercisesList.Select(e => e.ExerciseTemplateId)))
+                    return NotFound(new { message = "Exercice introuvable" });
 
                 var request = new CreateWorkoutSessionRequest
                 {
@@ -97,12 +104,17 @@ namespace CoachingApp.API.Controllers
             [FromForm] IFormFile? voiceFile,
             [FromForm] IFormFile? imageFile)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, id)) return NotFound();
+
             try
             {
                 var exercisesList = JsonSerializer.Deserialize<List<CreateWorkoutSessionExerciseRequest>>(exercises, new JsonSerializerOptions
                 {
                     PropertyNameCaseInsensitive = true
                 }) ?? new List<CreateWorkoutSessionExerciseRequest>();
+
+                if (!await _access.OwnsExercisesAsync(User, exercisesList.Select(e => e.ExerciseTemplateId)))
+                    return NotFound(new { message = "Exercice introuvable" });
 
                 var request = new UpdateWorkoutSessionRequest
                 {
@@ -132,6 +144,8 @@ namespace CoachingApp.API.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteWorkoutSession(int id)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, id)) return NotFound();
+
             try
             {
                 await _workoutSessionService.DeleteWorkoutSessionAsync(id);
@@ -154,6 +168,8 @@ namespace CoachingApp.API.Controllers
         [HttpPatch("{id}/status")]
         public async Task<ActionResult<WorkoutSessionResponse>> SetStatus(int id, [FromBody] SetStatusRequest request)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, id)) return NotFound();
+
             try
             {
                 var session = await _workoutSessionService.SetStatusAsync(id, request.Status);
@@ -177,6 +193,8 @@ namespace CoachingApp.API.Controllers
         [HttpPost("{id}/duplicate-draft")]
         public async Task<ActionResult<WorkoutSessionResponse>> GetDuplicateDraft(int id)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, id)) return NotFound();
+
             try
             {
                 var draft = await _workoutSessionService.BuildDuplicateDraftAsync(id);
@@ -193,6 +211,8 @@ namespace CoachingApp.API.Controllers
         [HttpGet("{id}/clients")]
         public async Task<ActionResult<List<AssignedClientResponse>>> GetAssignedClients(int id)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, id)) return NotFound();
+
             try
             {
                 var clients = await _workoutSessionService.GetAssignedClientsAsync(id);
@@ -211,6 +231,9 @@ namespace CoachingApp.API.Controllers
         [HttpPost("{id}/clients")]
         public async Task<IActionResult> AssignClients(int id, [FromBody] AssignClientsRequest request)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, id)) return NotFound();
+            if (!await _access.CoachHasClientsAsync(User, request.AdherentIds)) return NotFound(new { message = "Client introuvable" });
+
             try
             {
                 await _workoutSessionService.AssignClientsAsync(id, request.AdherentIds);
@@ -229,6 +252,8 @@ namespace CoachingApp.API.Controllers
         [HttpDelete("{id}/clients/{adherentId}")]
         public async Task<IActionResult> UnassignClient(int id, int adherentId)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, id)) return NotFound();
+
             try
             {
                 var result = await _workoutSessionService.UnassignClientAsync(id, adherentId);

@@ -1,11 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Users, ChevronRight, Search, UserCheck, PauseCircle, UserX, Edit3, Apple, FileText, Camera, BarChart2, CalendarDays } from 'lucide-react';
+import { Users, ChevronRight, Search, UserCheck, PauseCircle, UserX, Edit3, Apple, FileText, Camera, BarChart2, CalendarDays, UserPlus, History } from 'lucide-react';
 import { clientService } from '../services/client.service';
 import type { ClientSummary, ClientProfile, CreateMacroPlanRequest } from '../services/client.service';
 import MainLayout from '../components/layout/MainLayout';
 import MacroPieChart from '../components/clients/MacroPieChart';
 import ClientCalendar from '../components/clients/ClientCalendar';
-import toast from 'react-hot-toast';
+import InviteClientModal from '../components/clients/InviteClientModal';
+import PendingInvitations from '../components/clients/PendingInvitations';
+import SharedHistory from '../components/clients/SharedHistory';
+import { invitationErrorCode, invitationError } from '../services/invitation.service';
+import toast, { Toaster } from 'react-hot-toast';
 import './ClientsPage.css';
 
 type StatusTab = 'all' | 'Active' | 'Paused' | 'Inactive';
@@ -45,6 +49,9 @@ const ClientsPage: React.FC = () => {
     const [showMacroForm, setShowMacroForm] = useState(false);
     const [macroForm, setMacroForm] = useState({ calories: 2000, protein: 150, carbs: 200, fat: 65, notes: '' });
     const [savingMacro, setSavingMacro] = useState(false);
+
+    const [inviting, setInviting] = useState(false);
+    const [invitationsVersion, setInvitationsVersion] = useState(0);
 
     const loadClients = useCallback(async () => {
         setLoading(true);
@@ -94,8 +101,9 @@ const ClientsPage: React.FC = () => {
             toast.success('Statut mis à jour');
             loadClients();
             if (selectedId === coachClientId) loadProfile(coachClientId);
-        } catch {
-            toast.error('Erreur lors de la mise à jour du statut');
+        } catch (err) {
+            // Refus expliqué par l'API (limite de l'abonnement, suivi arrêté par l'adhérent) : on montre sa raison.
+            toast.error(invitationErrorCode(err) ? invitationError(err) : 'Erreur lors de la mise à jour du statut');
         }
     };
 
@@ -154,7 +162,12 @@ const ClientsPage: React.FC = () => {
                 <div className="clients-list-panel">
                     <div className="clients-list-header">
                         <div className="clients-list-title">
-                            <h1>Clients <span className="clients-count">{clients.length}</span></h1>
+                            <h1>
+                                Clients <span className="clients-count">{clients.length}</span>
+                                <button type="button" className="clients-invite-btn" onClick={() => setInviting(true)}>
+                                    <UserPlus size={15} /> Inviter
+                                </button>
+                            </h1>
                         </div>
                         <div className="clients-search">
                             <Search size={15} />
@@ -182,6 +195,8 @@ const ClientsPage: React.FC = () => {
                             </button>
                         ))}
                     </div>
+
+                    <PendingInvitations version={invitationsVersion} />
 
                     {/* Client rows */}
                     <div className="clients-list">
@@ -352,6 +367,12 @@ const ClientsPage: React.FC = () => {
                                                     ))}
                                                 </div>
                                             )}
+                                            {profile.sharedHistory && (
+                                                <>
+                                                    <h3 style={{ marginTop: '0.75rem' }}><History size={13} /> Suivi précédent partagé</h3>
+                                                    <SharedHistory history={profile.sharedHistory} />
+                                                </>
+                                            )}
                                             {profile.notes && (
                                                 <>
                                                     <h3 style={{ marginTop: '0.75rem' }}>Notes coaching</h3>
@@ -465,6 +486,10 @@ const ClientsPage: React.FC = () => {
                     </div>
                 )}
             </div>
+            <Toaster />
+            {inviting && (
+                <InviteClientModal onClose={() => setInviting(false)} onCreated={() => setInvitationsVersion(v => v + 1)} />
+            )}
         </MainLayout >
     );
 };

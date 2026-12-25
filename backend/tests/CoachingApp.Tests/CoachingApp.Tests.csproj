@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\CoachingApp.API\CoachingApp.API.csproj" />
     <ProjectReference Include="..\..\src\CoachingApp.Core\CoachingApp.Core.csproj" />
     <ProjectReference Include="..\..\src\CoachingApp.Infrastructure\CoachingApp.Infrastructure.csproj" />
   </ItemGroup>

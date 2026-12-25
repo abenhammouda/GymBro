@@ -13,6 +13,7 @@ public class CoachingDbContext : DbContext
     public DbSet<Coach> Coaches { get; set; }
     public DbSet<Adherent> Adherents { get; set; }
     public DbSet<CoachClient> CoachClients { get; set; }
+    public DbSet<Invitation> Invitations { get; set; }
 
     // Payment System
     public DbSet<SubscriptionTier> SubscriptionTiers { get; set; }
@@ -401,6 +402,24 @@ public class CoachingDbContext : DbContext
             .HasIndex(c => c.GoogleSubject)
             .IsUnique()
             .HasFilter("[GoogleSubject] IS NOT NULL");
+
+        // B-011 : un seul suivi en cours (Active = 0, Paused = 1) par adhérent.
+        modelBuilder.Entity<CoachClient>()
+            .HasIndex(cc => cc.AdherentId)
+            .IsUnique()
+            .HasDatabaseName("UX_CoachClients_OneOngoingCoach")
+            .HasFilter("[Status] IN (0, 1)");
+
+        modelBuilder.Entity<Invitation>(entity =>
+        {
+            entity.Property(i => i.TokenHash).HasMaxLength(64);
+            entity.Property(i => i.FirstName).HasMaxLength(80);
+            entity.Property(i => i.Email).HasMaxLength(255);
+            entity.Property(i => i.Message).HasMaxLength(500);
+            entity.HasIndex(i => i.TokenHash).IsUnique();
+            entity.HasIndex(i => new { i.CoachId, i.CreatedAt });
+            entity.HasOne(i => i.Coach).WithMany().HasForeignKey(i => i.CoachId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<AiUsageLog>(entity =>
         {

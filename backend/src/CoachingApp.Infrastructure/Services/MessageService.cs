@@ -105,7 +105,7 @@ public class MessageService : IMessageService
         return await _messageRepository.GetMessagesByConversationIdAsync(conversationId);
     }
 
-    public async Task MarkAsReadAsync(int messageId, int userId, SenderType userType)
+    public async Task<int> MarkAsReadAsync(int messageId, int userId, SenderType userType)
     {
         var message = await _messageRepository.GetMessageByIdAsync(messageId);
         if (message == null)
@@ -125,6 +125,8 @@ public class MessageService : IMessageService
         {
             await _messageRepository.MarkAsReadAsync(messageId);
         }
+
+        return message.ConversationId;
     }
 
     public async Task<int> GetUnreadCountAsync(int userId, SenderType userType)

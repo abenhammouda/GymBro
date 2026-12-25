@@ -15,14 +15,14 @@ namespace CoachingApp.Infrastructure.Services
             _context = context;
         }
 
-        public async Task<List<ScheduledWorkoutSessionResponse>> GetScheduledSessionsByAdherentAsync(int adherentId)
+        public async Task<List<ScheduledWorkoutSessionResponse>> GetScheduledSessionsByAdherentAsync(int adherentId, int? coachId = null)
         {
             var sessions = await _context.ScheduledWorkoutSessions
                 .Include(s => s.WorkoutSession)
                     .ThenInclude(ws => ws.Exercises)
                         .ThenInclude(e => e.ExerciseTemplate)
                 .Include(s => s.Adherent)
-                .Where(s => s.AdherentId == adherentId)
+                .Where(s => s.AdherentId == adherentId && (coachId == null || s.WorkoutSession.CoachId == coachId))
                 .OrderBy(s => s.ScheduledDate)
                 .ThenBy(s => s.ScheduledTime)
                 .ToListAsync();
@@ -141,7 +141,7 @@ namespace CoachingApp.Infrastructure.Services
             _context.ScheduledWorkoutSessions.AddRange(scheduledSessions);
             await _context.SaveChangesAsync();
 
-            return await GetScheduledSessionsByAdherentAsync(request.AdherentId);
+            return await GetScheduledSessionsByAdherentAsync(request.AdherentId, workoutSession.CoachId);
         }
 
         public async Task<ScheduledWorkoutSessionResponse> UpdateScheduledSessionAsync(int scheduledWorkoutSessionId, UpdateScheduledWorkoutRequest request)
@@ -167,6 +167,21 @@ namespace CoachingApp.Infrastructure.Services
             session.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+
+            return (await GetScheduledSessionByIdAsync(scheduledWorkoutSessionId))!;
+        }
+
+        public async Task<ScheduledWorkoutSessionResponse> UpdateScheduledSessionStatusAsync(int scheduledWorkoutSessionId, string? status)
+        {
+            var item = await _context.ScheduledWorkoutSessions.FirstOrDefaultAsync(x => x.ScheduledWorkoutSessionId == scheduledWorkoutSessionId)
+                ?? throw new KeyNotFoundException($"ScheduledWorkoutSession {scheduledWorkoutSessionId} not found");
+
+            if (!string.IsNullOrEmpty(status))
+            {
+                item.Status = status;
+                item.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+            }
 
             return (await GetScheduledSessionByIdAsync(scheduledWorkoutSessionId))!;
         }

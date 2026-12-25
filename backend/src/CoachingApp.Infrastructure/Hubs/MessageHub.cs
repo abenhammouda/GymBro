@@ -1,5 +1,6 @@
 using CoachingApp.Core.Enums;
 using CoachingApp.Core.Interfaces;
+using CoachingApp.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
@@ -12,12 +13,14 @@ namespace CoachingApp.Infrastructure.Hubs;
 public class MessageHub : Hub
 {
     private readonly IMessageService _messageService;
+    private readonly AccessControlService _access;
     private readonly ILogger<MessageHub> _logger;
     private static readonly Dictionary<string, string> _userConnections = new();
 
-    public MessageHub(IMessageService messageService, ILogger<MessageHub> logger)
+    public MessageHub(IMessageService messageService, AccessControlService access, ILogger<MessageHub> logger)
     {
         _messageService = messageService;
+        _access = access;
         _logger = logger;
     }
 
@@ -106,10 +109,10 @@ public class MessageHub : Hub
                 return;
             }
 
-            await _messageService.MarkAsReadAsync(messageId, userId.Value, userType);
+            var conversationId = await _messageService.MarkAsReadAsync(messageId, userId.Value, userType);
 
-            // Notify the sender that their message was read
-            await Clients.All.SendAsync("MessageRead", new { messageId });
+            // Notify the sender that their message was read (this conversation only)
+            await Clients.Group($"conversation_{conversationId}").SendAsync("MessageRead", new { messageId });
 
             _logger.LogInformation($"Message {messageId} marked as read by {userType} {userId}");
         }
@@ -122,12 +125,21 @@ public class MessageHub : Hub
 
     public async Task JoinConversation(int conversationId)
     {
+        if (!await _access.CanAccessConversationAsync(Context.User, conversationId))
+        {
+            _logger.LogWarning($"Connection {Context.ConnectionId} denied access to conversation {conversationId}");
+            await Clients.Caller.SendAsync("Error", "You don't have access to this conversation");
+            return;
+        }
+
+        Context.Items[$"conversation_{conversationId}"] = true;
         await Groups.AddToGroupAsync(Context.ConnectionId, $"conversation_{conversationId}");
         _logger.LogInformation($"Connection {Context.ConnectionId} joined conversation {conversationId}");
     }
 
     public async Task LeaveConversation(int conversationId)
     {
+        Context.Items.Remove($"conversation_{conversationId}");
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"conversation_{conversationId}");
         _logger.LogInformation($"Connection {Context.ConnectionId} left conversation {conversationId}");
     }
@@ -137,8 +149,13 @@ public class MessageHub : Hub
         var userId = GetUserId();
         var userType = GetUserType();
 
-        if (userId.HasValue)
+        // Droit déjà vérifié à l'ouverture de la conversation : pas de requête à chaque frappe.
+        var allowed = Context.Items.ContainsKey($"conversation_{conversationId}")
+            || await _access.CanAccessConversationAsync(Context.User, conversationId);
+
+        if (userId.HasValue && allowed)
         {
+            Context.Items[$"conversation_{conversationId}"] = true;
             await Clients.OthersInGroup($"conversation_{conversationId}")
                 .SendAsync("UserTyping", new { userId, userType = userType.ToString() });
         }

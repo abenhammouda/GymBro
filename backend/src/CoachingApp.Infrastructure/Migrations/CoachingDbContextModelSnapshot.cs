@@ -314,14 +314,29 @@ namespace CoachingApp.Infrastructure.Migrations
                     b.Property<DateTime?>("EndDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("EndedByAdherent")
+                        .HasColumnType("bit");
+
                     b.Property<string>("GoalSummary")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("HistorySharedUntil")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("InactiveReason")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("ShareMeasures")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("SharePhotos")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShareSessions")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("datetime2");
@@ -331,7 +346,10 @@ namespace CoachingApp.Infrastructure.Migrations
 
                     b.HasKey("CoachClientId");
 
-                    b.HasIndex("AdherentId");
+                    b.HasIndex("AdherentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CoachClients_OneOngoingCoach")
+                        .HasFilter("[Status] IN (0, 1)");
 
                     b.HasIndex("CoachId");
 
@@ -516,6 +534,66 @@ namespace CoachingApp.Infrastructure.Migrations
                     b.HasIndex("AdherentId");
 
                     b.ToTable("IntakePhotos");
+                });
+
+            modelBuilder.Entity("CoachingApp.Core.Entities.Invitation", b =>
+                {
+                    b.Property<int>("InvitationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("InvitationId"));
+
+                    b.Property<DateTime?>("AcceptedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CanceledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CoachId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeclinedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("PlannedEndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("StartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("InvitationId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("CoachId", "CreatedAt");
+
+                    b.ToTable("Invitations");
                 });
 
             modelBuilder.Entity("CoachingApp.Core.Entities.MacroPlan", b =>
@@ -1701,6 +1779,17 @@ namespace CoachingApp.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Adherent");
+                });
+
+            modelBuilder.Entity("CoachingApp.Core.Entities.Invitation", b =>
+                {
+                    b.HasOne("CoachingApp.Core.Entities.Coach", "Coach")
+                        .WithMany()
+                        .HasForeignKey("CoachId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Coach");
                 });
 
             modelBuilder.Entity("CoachingApp.Core.Entities.MacroPlan", b =>

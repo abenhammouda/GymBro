@@ -105,6 +105,8 @@ public class ClientProfileDto
     public string? InactiveReason { get; set; }
     public MacroPlanDto? CurrentMacroPlan { get; set; }
     public List<WeeklyProgressDto> WeeklyProgress { get; set; } = new();
+    /// <summary>Suivi précédent partagé par l'adhérent ; null s'il n'y en a pas ou s'il n'a rien partagé.</summary>
+    public SharedHistoryDto? SharedHistory { get; set; }
 }
 
 public class AdherentIntakeDto

@@ -38,6 +38,12 @@ public class DevLogEmailService : IEmailService
         return Task.FromResult(true);
     }
 
+    public Task<bool> SendInvitationEmailAsync(string email, string firstName, string coachName, string url, string? message)
+    {
+        _logger.LogWarning("[DEV, e-mail non envoyé] Invitation de {Coach} pour {Email} : {Url}", coachName, email, url);
+        return Task.FromResult(true);
+    }
+
     public Task<bool> SendPasswordResetEmailAsync(string email, string code, string name)
     {
         _logger.LogWarning("[DEV, e-mail non envoyé] Code de réinitialisation pour {Email} : {Code}", email, code);

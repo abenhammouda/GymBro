@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CoachingApp.Core.DTOs;
 using CoachingApp.Core.Interfaces;
+using CoachingApp.Infrastructure.Services;
 using System.Security.Claims;
 
 namespace CoachingApp.API.Controllers
@@ -12,10 +13,12 @@ namespace CoachingApp.API.Controllers
     public class ScheduledWorkoutSessionsController : ControllerBase
     {
         private readonly IScheduledWorkoutSessionService _service;
+        private readonly AccessControlService _access;
 
-        public ScheduledWorkoutSessionsController(IScheduledWorkoutSessionService service)
+        public ScheduledWorkoutSessionsController(IScheduledWorkoutSessionService service, AccessControlService access)
         {
             _service = service;
+            _access = access;
         }
 
         private int GetCoachId()
@@ -27,9 +30,11 @@ namespace CoachingApp.API.Controllers
         [HttpGet("client/{adherentId}")]
         public async Task<ActionResult<List<ScheduledWorkoutSessionResponse>>> GetClientScheduledSessions(int adherentId)
         {
+            if (!await _access.CanAccessAdherentAsync(User, adherentId)) return NotFound(new { message = "Client introuvable" });
+
             try
             {
-                var sessions = await _service.GetScheduledSessionsByAdherentAsync(adherentId);
+                var sessions = await _service.GetScheduledSessionsByAdherentAsync(adherentId, AccessControlService.CoachId(User));
                 return Ok(sessions);
             }
             catch (Exception ex)
@@ -38,6 +43,7 @@ namespace CoachingApp.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Coach")]
         [HttpGet("coach")]
         public async Task<ActionResult<List<ScheduledWorkoutSessionResponse>>> GetCoachScheduledSessions(
             [FromQuery] DateTime? startDate = null,
@@ -58,6 +64,8 @@ namespace CoachingApp.API.Controllers
         [HttpGet("{id}")]
         public async Task<ActionResult<ScheduledWorkoutSessionResponse>> GetScheduledSession(int id)
         {
+            if (!await _access.CanAccessScheduledWorkoutAsync(User, id)) return NotFound(new { message = "Séance introuvable" });
+
             try
             {
                 var session = await _service.GetScheduledSessionByIdAsync(id);
@@ -75,10 +83,14 @@ namespace CoachingApp.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Coach")]
         [HttpPost]
         public async Task<ActionResult<ScheduledWorkoutSessionResponse>> CreateScheduledSession(
             [FromBody] CreateScheduledWorkoutRequest request)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, request.WorkoutSessionId)) return NotFound(new { message = "Séance introuvable" });
+            if (!await _access.CoachHasClientsAsync(User, [request.AdherentId])) return NotFound(new { message = "Client introuvable" });
+
             try
             {
                 var session = await _service.CreateScheduledSessionAsync(request);
@@ -94,10 +106,14 @@ namespace CoachingApp.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Coach")]
         [HttpPost("bulk-schedule")]
         public async Task<ActionResult<List<ScheduledWorkoutSessionResponse>>> BulkScheduleSessions(
             [FromBody] BulkScheduleRequest request)
         {
+            if (!await _access.OwnsWorkoutSessionAsync(User, request.WorkoutSessionId)) return NotFound(new { message = "Séance introuvable" });
+            if (!await _access.CoachHasClientsAsync(User, [request.AdherentId])) return NotFound(new { message = "Client introuvable" });
+
             try
             {
                 var sessions = await _service.BulkScheduleSessionsAsync(request);
@@ -118,9 +134,14 @@ namespace CoachingApp.API.Controllers
             int id,
             [FromBody] UpdateScheduledWorkoutRequest request)
         {
+            if (!await _access.CanAccessScheduledWorkoutAsync(User, id)) return NotFound(new { message = "Séance introuvable" });
+
             try
             {
-                var session = await _service.UpdateScheduledSessionAsync(id, request);
+                // L'adhérent coche ce qu'il a fait ; seul son coach déplace la date ou l'heure.
+                var session = AccessControlService.AdherentId(User) != null
+                    ? await _service.UpdateScheduledSessionStatusAsync(id, request.Status)
+                    : await _service.UpdateScheduledSessionAsync(id, request);
                 return Ok(session);
             }
             catch (KeyNotFoundException ex)
@@ -133,9 +154,12 @@ namespace CoachingApp.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Coach")]
         [HttpDelete("{id}")]
         public async Task<ActionResult> DeleteScheduledSession(int id)
         {
+            if (!await _access.CanAccessScheduledWorkoutAsync(User, id)) return NotFound(new { message = "Séance introuvable" });
+
             try
             {
                 var result = await _service.DeleteScheduledSessionAsync(id);

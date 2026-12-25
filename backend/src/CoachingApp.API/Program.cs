@@ -79,6 +79,8 @@ builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
 builder.Services.AddScoped<ISmsService, SmsService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IMessageService, MessageService>();
+builder.Services.AddScoped<InvitationService>(); // B-011
+builder.Services.AddScoped<AccessControlService>(); // B-010 : qui a accès à quoi
 
 // Register Repositories
 builder.Services.AddScoped<ICoachRepository, CoachRepository>();

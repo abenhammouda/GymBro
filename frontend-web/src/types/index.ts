@@ -147,10 +147,6 @@ export interface AuthResponse {
     userType: string;
 }
 
-export interface RefreshTokenRequest {
-    refreshToken: string;
-}
-
 // ==========================================
 // API Response Types
 // ==========================================
